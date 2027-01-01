@@ -1,5 +1,6 @@
 // Walking: where the body can stand, how doors move, how to get from A to B. No drawing here, so it can be tested alone.
 import { doorRig, treads, LEAF } from './build.js';
+import { lobbyBlocks, lobbyTreads } from './lobby.js';
 
 export const BODY = { radius: 0.2, eye: 1.6, speed: 1.5, run: 2.6, step: 0.2 };
 const EPS = 1e-6, SWING = 0.55;
@@ -12,15 +13,16 @@ const minus = (r, c) => { // rectangle r with c cut out
 
 export class Walker {
   constructor(plan) {
-    this.plan = plan;
+    this.plan = plan; const near = plan.lobby; this.places = near ? [...plan.rooms, ...near.rooms] : plan.rooms;
+    this.slab = near ? [...plan.slab, ...near.floors.map(f => f.area), [near.stair.up[0], near.stair.foot, near.stair.up[1], near.stair.landing[1]], near.stair.landing] : plan.slab;
     // Everything that stands on the floor stops the body: walls of any height, railing, open edges.
     let walls = plan.walls.map(w => w.box); for (const d of plan.doors) walls = walls.flatMap(w => minus(w, d.box));
     this.furniture = plan.furniture.filter(f => !f.flat);
     this.shell = walls;
-    this.walls = [...walls, plan.railing.box, ...plan.limits, ...this.furniture.filter(f => !f.turn).map(f => f.box)];
+    this.walls = [...walls, plan.railing.box, ...plan.limits, ...(near ? lobbyBlocks(near) : []), ...this.furniture.filter(f => !f.turn).map(f => f.box)];
     this.angled = this.furniture.filter(f => f.turn).map(f => { const q = f.turn * Math.PI / 180, a = [Math.cos(q), -Math.sin(q)], b = [Math.sin(q), Math.cos(q)], w = f.box[2] - f.box[0], h = f.box[3] - f.box[1], c = [(f.box[0] + f.box[2]) / 2, (f.box[1] + f.box[3]) / 2]; return { o: [c[0] - a[0] * w / 2 - b[0] * h / 2, c[1] - a[1] * w / 2 - b[1] * h / 2], a, b, w, h }; });
     this.doors = plan.doors.map(d => ({ id: d.id, name: d.name, rig: doorRig(d), t: 0, want: 0, held: false }));
-    this.treads = treads(plan); this.x = 0; this.z = 0; this.y = 0; this.path = []; this.stuck = 0;
+    this.treads = [...treads(plan), ...(near ? lobbyTreads(near) : [])]; this.x = 0; this.z = 0; this.y = 0; this.path = []; this.stuck = 0;
     this.makeGrid();
   }
 
@@ -129,14 +131,14 @@ export class Walker {
 
   // 5 cm map of places the body fits with every door open.
   makeGrid() {
-    const s = 0.05, B = this.plan.slab.reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
+    const s = 0.05, B = this.slab.reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
     const nx = Math.ceil((B[2] - B[0]) / s), nz = Math.ceil((B[3] - B[1]) / s), free = new Uint8Array(nx * nz), open = [...this.angled, ...this.doors.flatMap(d => this.parts(d, 1))];
     this.fits = (x, z, r) => {
       for (const b of this.walls) if (Math.hypot(x - Math.min(b[2], Math.max(b[0], x)), z - Math.min(b[3], Math.max(b[1], z))) < r) return false;
       for (const q of open) { const ux = x - q.o[0], uz = z - q.o[1], u = ux * q.a[0] + uz * q.a[1], v = ux * q.b[0] + uz * q.b[1]; if (Math.hypot(u - Math.min(q.w, Math.max(0, u)), v - Math.min(q.h, Math.max(0, v))) < r) return false; }
       return true;
     };
-    const wide = BODY.radius + 0.02, onSlab = (x, z) => this.plan.slab.some(b => x > b[0] && x < b[2] && z > b[1] && z < b[3]);
+    const wide = BODY.radius + 0.02, onSlab = (x, z) => this.slab.some(b => x >= b[0] && x < b[2] && z > b[1] && z < b[3]);
     for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) { const x = B[0] + (i + .5) * s, z = B[1] + (k + .5) * s; if (onSlab(x, z) && this.fits(x, z, wide)) free[i * nz + k] = this.fits(x, z, 0.38) ? 1 : 2; }
     this.grid = { s, B, nx, nz, free, at: (x, z) => { const i = Math.floor((x - B[0]) / s), k = Math.floor((z - B[1]) / s); return i < 0 || k < 0 || i >= nx || k >= nz ? -1 : i * nz + k; }, mid: c => [B[0] + (Math.floor(c / nz) + .5) * s, B[1] + (c % nz + .5) * s] };
     // Only places connected to the foyer count: planters and shafts are never a target.
@@ -169,11 +171,12 @@ export class Walker {
     return true;
   }
 
-  roomAt(x = this.x, z = this.z) { return this.plan.rooms.find(r => x >= r.box[0] && x <= r.box[2] && z >= r.box[1] && z <= r.box[3]) || null; }
+  roomAt(x = this.x, z = this.z) { return this.places.find(r => x >= r.box[0] && x <= r.box[2] && z >= r.box[1] && z <= r.box[3]) || null; }
 
   // A good place to stand in a room: a free corner, clear of door swings, looking across to the window side.
   spot(id) {
-    const r = this.plan.rooms.find(q => q.id === id), [x0, z0, x1, z1] = r.box, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    const r = this.places.find(q => q.id === id), [x0, z0, x1, z1] = r.box, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    if (r.stand) return { x: r.stand[0], z: r.stand[1], look: [r.stand[2], r.stand[3]] };
     if (id === 'foyer') { const d = this.plan.doors[0].box, dx = (d[0] + d[2]) / 2; return { x: dx > cx ? x0 + 0.7 : x1 - 0.7, z: cz, look: [dx, cz] }; } // back to the open end, facing the front door
     const lights = [...this.plan.windows.filter(w => !w.fan), ...this.plan.doors.filter(d => d.sliding)].map(w => [(w.box[0] + w.box[2]) / 2, (w.box[1] + w.box[3]) / 2]).filter(([a, b]) => a > x0 - .3 && a < x1 + .3 && b > z0 - .3 && b < z1 + .3);
     const clear = (x, z) => this.fits(x, z, 0.25) && this.doors.every(d => [0, .15, .3, .45, .6, .75, .9, 1].every(t => this.parts(d, t).every(q => { const ux = x - q.o[0], uz = z - q.o[1], u = ux * q.a[0] + uz * q.a[1], v = ux * q.b[0] + uz * q.b[1]; return Math.hypot(u - Math.min(q.w, Math.max(0, u)), v - Math.min(q.h, Math.max(0, v))) > 0.24; })));

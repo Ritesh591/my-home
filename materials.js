@@ -128,7 +128,10 @@ const BUMP = `{
  vec3 g=sign(det)*(dH.x*r1+dH.y*r2);normal=normalize(abs(det)*normal-g);
 }`;
 
-export function makeMaterials(renderer, plan, walls, small) {
+// How bright the lobby's lamps are, seen directly. The light maps are made with the same numbers (tools/light).
+export const LAMPS = { led: [5, 3.9, 2.75], spot: [26, 20.5, 14.5] };
+
+export function makeMaterials(renderer, plan, walls, small, signs = null) {
   const tex = drawTextures(renderer, small), shade = shadeMap(plan, walls), C = c => new THREE.Color(c);
   const make = (t, a, b, c, o) => {
     const m = new THREE.MeshStandardMaterial({ roughness: .5, metalness: o.metal ?? 0, envMapIntensity: o.env ?? 1, side: o.side ?? THREE.FrontSide });
@@ -168,18 +171,36 @@ export function makeMaterials(renderer, plan, walls, small) {
   all.leaf = {}; plan.doors.forEach((d, i) => { all.leaf[d.id] = {}; }); // doors get their own copy, because each stands at its own angle
   const twin = { walnut: () => make('wood', '#8b6b54', '#634939', '#3f2d22', { size: [2.4, .6], bump: .00016, vary: .12, rough: .46, roughTone: .08, roughSecond: .15, second: .55 }), steel: () => make('wood', '#c6c7c7', '#bcbdbd', '#b5b6b6', { size: [1.1, .016], bump: .000004, metal: 1, rough: .28, roughTone: .16, second: .3, env: 1.15 }), black: () => make('stone', '#1c1c1c', '#242424', '#1c1c1c', { size: [.12, .12], bump: .00006, rough: .62, second: 0, env: .7 }) };
   for (const d of plan.doors) for (const k in twin) all.leaf[d.id][k] = lit(twin[k](), 'leaf');
+  // The lobby: the same stone, wood and paint, lit from its own map. Brass and the lamps are found only here.
+  const A = plan.lobby, wood = ['wood', '#8b6b54', '#634939', '#3f2d22', { size: [2.4, .6], bump: .00016, vary: .12, rough: .46, roughTone: .08, roughSecond: .15, second: .55 }], lamp = (r, g, b) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b) });
+  const slabs = (id, from, along, across, more) => make('marble', ...STONE, { ...stone, lay: 1, from, tile: [along, across, .003, .001], gapColour: '#8f8270', vary: .075, ...more });
+  const indoor = {
+    ...Object.fromEntries(A.floors.map(f => { const [dx, dz] = f.slab, turn = dz > dx; return ['lobby ' + f.id, slabs(f.id, [f.area[0], f.area[1], turn ? 1 : 0], Math.max(dx, dz), Math.min(dx, dz))]; })),
+    ...Object.fromEntries(A.cladding.map(c => ['clad ' + c.id, make('marble', '#d9cdbb', '#b9aa95', '#7d6348', { ...stone, lay: 1, from: [...c.from, 1], tile: [...c.tile, .004, .0015], gapColour: '#4a3f33', vary: .1, rough: .24, second: .9 })])),
+    tread: make('marble', ...STONE, { ...stone, rough: .3 }), walnut: make(...wood),
+    paint: make('stone', '#ebe7e0', '#e9e4dc', '#e7e2da', { size: [.33, .33], bump: .00022, vary: .02, rough: .88, second: .2, side: THREE.DoubleSide }),
+    steel: make('wood', '#b9b2a8', '#aaa297', '#a0988d', { size: [1.1, .016], bump: .000004, metal: 1, rough: .34, roughTone: .16, second: .3, env: 1.15 }),
+    black: make('stone', '#1c1b1a', '#252322', '#1c1b1a', { size: [.12, .12], bump: .00006, rough: .5, second: 0, env: .8 }),
+    brass: make('wood', '#c9a468', '#b8925a', '#a8834d', { size: [1.1, .016], bump: .000004, metal: 1, rough: .32, roughTone: .14, second: .3 }),
+    olive: make('weave', '#807e58', '#64623e', '#4b492d', { size: [.32, .32], bump: .001, vary: .08, rough: .95, second: .6, env: .5 }),
+    pot: make('stone', '#4a4641', '#3c3935', '#5d5852', { size: [.3, .3], bump: .0003, vary: .1, rough: .8, second: .4, env: .6 }),
+    sign: new THREE.MeshStandardMaterial({ map: signs, roughness: .45 }),
+  };
+  for (const [k, m] of Object.entries(indoor)) lit(m, k.startsWith('lobby ') ? 'floor' : '', true);
+  all.lobby = { ...indoor, glass: all.glass, led: lamp(...LAMPS.led), spot: lamp(...LAMPS.spot) };
   for (const [k, m] of Object.entries(all)) if (m.isMaterial && k !== 'glass') lit(m, /^stone |^threshold$|^bath$/.test(k) ? 'floor' : '');
   return all;
 }
 
 // Leaves: standard shading, plus a little sunlight coming through the leaf.
-export function leafMaterial() {
+export function leafMaterial(indoor = 0) { // indoor: how much of the open-air light reaches the plant; 0 = it stands outside
+  const dim = (indoor || 1).toFixed(3);
   const m = new THREE.MeshStandardMaterial({ roughness: .5, vertexColors: true, side: THREE.DoubleSide, envMapIntensity: .55 });
   m.onBeforeCompile = s => { s.uniforms.uOn = glow.on;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vHi;').replace('#include <project_vertex>', '#include <project_vertex>\nvHi=(modelMatrix*instanceMatrix*vec4(transformed,1.)).y;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHi;uniform float uOn;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*mix(vec3(.34,.4,.16),vec3(.42,.5,.14)*smoothstep(-.1,.55,vHi),uOn);')
-      .replace('#include <lights_fragment_maps>', 'vec3 nw=inverseTransformDirection(geometryNormal,viewMatrix);irradiance+=uOn*PI*mix(vec3(.12,.12,.08),vec3(.3,.36,.42),nw.y*.5+.5)*(.3+.7*smoothstep(0.,.6,vHi));iblIrradiance+=getIBLIrradiance(geometryNormal)*(1.-uOn);vec3 around=getIBLRadiance(geometryViewDir,geometryNormal,material.roughness);if(uOn>.5)around/=max(1.-4.*max(around.r,max(around.g,around.b)),.006);radiance+=around;'); };
-  m.customProgramCacheKey = () => 'plant';
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHi;uniform float uOn;').replace('#include <emissivemap_fragment>', `totalEmissiveRadiance+=diffuseColor.rgb*mix(vec3(.34,.4,.16),vec3(.42,.5,.14)*${dim}*smoothstep(-.1,.55,vHi),uOn);`)
+      .replace('#include <lights_fragment_maps>', (indoor ? 'reflectedLight.directDiffuse*=1.-uOn;reflectedLight.directSpecular*=1.-uOn;' : '') + 'vec3 nw=inverseTransformDirection(geometryNormal,viewMatrix);irradiance+=uOn*PI*' + dim + '*mix(vec3(.12,.12,.08),vec3(.3,.36,.42),nw.y*.5+.5)*(.3+.7*smoothstep(0.,.6,vHi));iblIrradiance+=getIBLIrradiance(geometryNormal)*(1.-uOn);vec3 around=getIBLRadiance(geometryViewDir,geometryNormal,material.roughness);if(uOn>.5)around/=max(1.-4.*max(around.r,max(around.g,around.b)),.006);radiance+=around;'); };
+  m.customProgramCacheKey = () => 'plant' + dim;
   return m;
 }
 

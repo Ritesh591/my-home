@@ -52,9 +52,9 @@ kbd{font:inherit;font-size:13px;font-weight:600;min-width:24px;padding:1px 6px;t
 /* Map: small in the corner, large on M */
 #planbox{margin:0;position:absolute;left:24px;bottom:24px;width:300px;z-index:5;background:#1a1410cc;padding:4px 10px 8px;transition:opacity .5s,visibility .5s}
 #planbox figcaption{display:flex;justify-content:space-between;align-items:center;font-weight:600}#planbox figcaption button{padding:0 0 0 12px;font-weight:400;font-size:14px;color:var(--soft)}#planbox figcaption button:hover{color:var(--leaf)}
-#plan{display:block;width:100%;aspect-ratio:1.86}#plan .name{display:none}#plan .room{cursor:pointer}#plan .room rect{transition:fill .25s}
+#plan{display:block;width:100%;aspect-ratio:1.38}#plan .name{display:none}#plan .room{cursor:pointer}#plan .room rect{transition:fill .25s}
 #plan .room:hover rect,#plan .room:focus-visible rect{fill:#5a5030}#plan .on rect{fill:#666b3a!important}#plan .room:focus{outline:none}
-#planbox.big{left:50%;top:50%;bottom:auto;width:min(1080px,94vw,calc((100svh - 130px)*1.86));translate:-50% -50%;z-index:9;padding:8px 24px 20px;background:#1a1410f2;box-shadow:0 0 0 100vmax #1a141099;animation:rise .45s var(--ease) both}
+#planbox.big{left:50%;top:50%;bottom:auto;width:min(1080px,94vw,calc((100svh - 130px)*1.38));translate:-50% -50%;z-index:9;padding:8px 24px 20px;background:#1a1410f2;box-shadow:0 0 0 100vmax #1a141099;animation:rise .45s var(--ease) both}
 #planbox.big .name{display:block}#planbox.big figcaption{font:300 30px/1.6 var(--stencil)}#planbox.big figcaption button{font:400 15px "Hanken Grotesk",system-ui,sans-serif}
 @keyframes rise{from{opacity:0;transform:translateY(24px) scale(.97)}}
 /* Room name as you walk in */
@@ -76,7 +76,7 @@ kbd{font:inherit;font-size:13px;font-weight:600;min-width:24px;padding:1px 6px;t
 #stage:fullscreen{height:100%;width:100%}
 /* Thumb stick on touch screens */
 #stick{display:none;position:absolute;left:20px;bottom:84px;width:116px;height:116px;border-radius:50%;z-index:6;touch-action:none;background:#1a141066;border:1.5px solid #f3ede38c}#stick i{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px;border-radius:50%;background:var(--ivory);opacity:.9}
-.touch.walk:not(.opening) #stick{display:block}.touch #planbox:not(.big){left:auto;right:16px;bottom:84px;width:190px}.touch.clean #stick{bottom:24px}.touch #lens{left:auto;right:16px;bottom:240px}.touch.clean #lens{bottom:24px}.touch #lens button{min-width:47px}
+.touch.walk:not(.opening) #stick{display:block}.touch #planbox:not(.big){left:auto;right:16px;bottom:84px;width:190px}.touch.clean #stick{bottom:24px}.touch #lens{left:auto;right:16px;bottom:272px}.touch.clean #lens{bottom:24px}.touch #lens button{min-width:47px}
 @media(max-width:1100px){#hint{left:340px;right:20px;max-width:280px}}
 @media(max-width:859px){
 header{padding:10px 12px 40px}header h1{font-size:26px;line-height:46px}.tools{gap:6px}.tools button{padding:0 11px;font-size:15px}#full span{display:none}#full{position:absolute;top:8px;right:12px}
@@ -116,7 +116,7 @@ header{padding:10px 12px 40px}header h1{font-size:26px;line-height:46px}.tools{g
   </style>
   <div id="open">
     <b aria-hidden="true">Flat 502</b>
-    <p>Three bedrooms on the fifth floor, with a balcony to the south. The daylight is computed from the real sun and sky.</p>
+    <p>Three bedrooms on the fifth floor, with a balcony to the south, and the lift lobby outside its door. The daylight is computed from the real sun and sky.</p>
     <div id="load"><span id="msg">Opening the plan…</span><i></i></div>
     <div id="start" hidden><button id="enter" style="--i:0">Walk in</button><button id="enterfull" style="--i:1">Walk in, full screen</button><button id="entertour" style="--i:2">Watch the tour</button></div>
   </div>
@@ -144,11 +144,13 @@ import { buildHome, buildCity, solid } from './build.js';
 import { plantUp } from './furnish.js';
 import { runChecks } from './checks.js';
 import { Walker, BODY } from './walk.js';
+import { buildLobby, lobbyPlants, lobbyLit, signPicture } from './lobby.js';
 import { glow, loadLight, Lens, Rooms, setLens, unbend } from './light.js';
 import { makeMaterials, reflections, leafMaterial, outdoors, SUNLIGHT } from './materials.js';
 
 const $ = i => document.getElementById(i), NS = 'http://www.w3.org/2000/svg';
-const B = plan.slab.reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
+const around = list => list.reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]), flatBox = around(plan.slab), B = around([...plan.slab, ...plan.lobby.walls.map(w => w.box)]), places = [...plan.rooms, ...plan.lobby.rooms];
+const fx = (flatBox[0] + flatBox[2]) / 2, fz = (flatBox[1] + flatBox[3]) / 2; // middle of the flat; cx, cz = middle of flat and lobby together
 const cx = (B[0] + B[2]) / 2, cz = (B[1] + B[3]) / 2, W = B[2] - B[0], D = B[3] - B[1];
 const el = (n, a, p) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); p?.append(e); return e; };
 const box = (b, a, p) => el('rect', { x: b[0], y: b[1], width: b[2] - b[0], height: b[3] - b[1], ...a }, p);
@@ -168,15 +170,16 @@ function drawPlan() {
   svg.replaceChildren();
   const px = Math.min(svg.clientWidth / (W + 2 * M), svg.clientHeight / (D + 2 * M)) || 40, fs = Math.min(.4, Math.max(.24, 13 / px));
   plan.outside.forEach(o => box(o.box, { fill: '#2c3322' }, svg));
-  plan.roof.forEach(b => box(b, { fill: '#33291f' }, svg));
+  plan.roof.forEach(b => box(b, { fill: '#33291f' }, svg)); drawCommon();
   const names = [];
-  for (const r of plan.rooms) {
+  for (const r of places) {
     const g = el('g', { 'data-id': r.id, class: 'room' + ((mode === 'walk' ? me.roomAt()?.id : picked) === r.id ? ' on' : ''), tabindex: 0, role: 'button', 'aria-label': r.name }, svg);
-    box(r.box, { fill: '#33291f' }, g);
+    box(r.box, { fill: places.indexOf(r) < plan.rooms.length ? '#33291f' : '#3d352b' }, g);
     g.onclick = () => look(r); g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); look(r); } };
     names.push(r);
   }
   for (const f of plan.furniture) { const [a, b, c, d] = f.box; if (!f.flat) box(f.box, { fill: '#4a3d31', stroke: '#8a7867', 'stroke-width': .02, rx: /coffee|side/.test(f.type) ? (c - a) / 2 : .04, 'pointer-events': 'none', transform: f.turn ? `rotate(${-f.turn} ${(a + c) / 2} ${(b + d) / 2})` : '' }, svg); }
+  drawStairs(); for (const w of plan.lobby.walls) box(w.box, { fill: '#b8ab9b' }, svg); box(plan.lobby.stair.middle, { fill: '#b8ab9b' }, svg); for (const d of plan.lobby.doors) box([d.at[0] - .05, d.at[1] - d.width / 2, d.at[0] + .05, d.at[1] + d.width / 2], { fill: '#8a6a50' }, svg);
   for (const w of plan.walls) box(w.box, { fill: w.h ? '#93867a' : '#f3ede3' }, svg);
   for (const d of plan.doors) box(d.box, { fill: '#33291f' }, svg);
   for (const w of plan.windows) box(w.box, { fill: w.fan ? '#33291f' : '#8fc4d4', stroke: '#f3ede3', 'stroke-width': .025 }, svg);
@@ -198,6 +201,11 @@ function drawPlan() {
   if (mode === 'walk') { beam = el('path', { fill: '#bcc474', opacity: .45 }, dot); cone(half0); el('circle', { r: .3, fill: '#bcc474', stroke: '#1a1410', 'stroke-width': .1 }, dot); }
   placeDot();
 }
+function drawCommon() { // floors of the alcoves, and the lifts with their cross
+  for (const f of plan.lobby.floors) box(f.area, { fill: '#3d352b' }, svg);
+  for (const b of [[9.65, 5.82, 12.1, 8.5], [15.24, 3.06, 18, 5.53]]) { box(b, { fill: '#26201a', stroke: '#b8ab9b', 'stroke-width': .1 }, svg); el('path', { d: `M${b[0]} ${b[1]}L${b[2]} ${b[3]}M${b[2]} ${b[1]}L${b[0]} ${b[3]}`, stroke: '#6b5f52', 'stroke-width': .04 }, svg); el('text', { class: 'name', x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2 + .12, 'font-size': .36, 'text-anchor': 'middle', 'font-weight': 600, fill: '#f3ede3', stroke: '#1a1410', 'stroke-width': .07, 'paint-order': 'stroke' }, svg).textContent = 'Lift'; }
+}
+function drawStairs() { const s = plan.lobby.stair; for (let i = 0; i < s.steps; i++) for (const [a, b] of [s.up, s.down]) el('path', { d: `M${a} ${s.foot + i * s.going}H${b}`, stroke: '#8a7867', 'stroke-width': .03, 'pointer-events': 'none' }, svg); }
 let picked = null, look = r => { picked = r.id; drawPlan(); };
 new ResizeObserver(drawPlan).observe(svg);
 
@@ -210,13 +218,13 @@ new ResizeObserver(drawPlan).observe(svg);
     [c.facesOk ? 'No surface inside out' : 'Reversed surface found', `${tri.toLocaleString('en-IN')} triangles in the floor, walls and ceiling tested; ${c.skins.reduce((s, k) => s + k.flipped, 0)} face the wrong way.`],
     [c.doorsOk ? `All ${c.doors.length} doorways open` : 'Blocked doorway', c.cutOff.length ? 'Cannot reach: ' + c.cutOff.join(', ') : `With the furniture in place, a 50 cm wide person can walk from the foyer to every room and both balcony parts with the doors open. The narrowest doorway is ${least.name}, ${least.clear.toFixed(2)} m clear.`],
     [bad.length ? `${c.rooms.length - bad.length} of ${c.rooms.length} rooms within 3 cm of print` : 'Every room within 3 cm of print', bad.map(r => `${r.name} is ${Math.round(r.diff * 100)} cm off, because ${plan.rooms.find(q => q.id === r.id).note ?? 'the printed sizes do not quite add up to the drawn outline'}`).join('; ') + (bad.length ? '.' : '')],
-    ['No stairs to build', 'The plan has none. The home is on one level.'],
+    ['Lobby joined at the front door', 'The flat is on one level. Outside it, the lift lobby and stair are measured from the B block plan. You can climb to the landing with the window; the flights beyond are only to look at.'],
   ];
   $('checks').replaceChildren(...items.map(([a, b]) => { const li = document.createElement('li'), h = document.createElement('b'); h.textContent = a; li.append(h, b); return li; }));
   const f = v => v.map(n => n.toFixed(2)).join(' × ');
   $('sizes').replaceChildren(...c.rooms.map(r => { const tr = document.createElement('tr'); [r.name, f(r.size), f(r.printed), Math.round(r.diff * 100) + ' cm'].forEach((t, i) => { const td = tr.insertCell(); if (i) td.textContent = t; else { const b = document.createElement('button'); b.textContent = t; b.onclick = () => { scrollTo({ top: 0, behavior: 'smooth' }); look(plan.rooms.find(q => q.id === r.id)); }; td.append(b); } if (i === 3 && r.diff > .03) td.className = 'off'; }); return tr; }));
   const h = plan.heights;
-  $('heights').textContent = `Heights are not on the plan, so these are assumed: ceiling ${h.ceiling} m, doors ${h.door} m, bedroom windows from ${h.windowSill} to ${h.windowHead} m, toilet windows from ${h.toiletSill} m, balcony railing ${h.railing} m, wash wall ${h.washWall} m, planter and shaft edges ${h.kerb} m. The city outside is imagined, not a survey of the real surroundings.`;
+  $('heights').textContent = `Heights are not on the plan, so these are assumed: ceiling ${h.ceiling} m, doors ${h.door} m, bedroom windows from ${h.windowSill} to ${h.windowHead} m, toilet windows from ${h.toiletSill} m, balcony railing ${h.railing} m, wash wall ${h.washWall} m, planter and shaft edges ${h.kerb} m. The lobby, lifts and stair follow the B block plan; their finishes, lamps and the stair windows are a design choice. The city outside is imagined, not a survey of the real surroundings.`;
 }
 
 /* Model */
@@ -227,19 +235,20 @@ try {
   R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, 1, 200), ctl = new OrbitControls(cam, R.domElement);
   R.toneMapping = THREE.NeutralToneMapping; R.toneMappingExposure = 1;
-  const M = makeMaterials(R, plan, me.shell, small), { home, parts } = buildHome(plan, M); scene.add(home); scene.environment = reflections(R);
-  const lid = on => parts.ceiling.forEach(m => { m.visible = on; }); lid(false);
+  const signs = await signPicture(), M = makeMaterials(R, plan, me.shell, small, signs), { home, parts } = buildHome(plan, M); scene.add(home); scene.environment = reflections(R);
+  const lid = on => { parts.ceiling.forEach(m => { m.visible = on; }); lobby.groups.upper.visible = on; }, lobby = buildLobby(plan, M.lobby), lobbyMaps = lobbyLit(lobby); scene.add(lobby.root, lobbyPlants(plan, leafMaterial(.09))); lid(false);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ color: 0x2a1c0e, opacity: .3 }));
   ground.rotation.x = -Math.PI / 2; ground.position.y = -plan.heights.slab - .01; ground.receiveShadow = true; scene.add(ground);
   scene.add(new THREE.HemisphereLight(0xffffff, 0xfff6f1, 2.5));
-  const sun = new THREE.DirectionalLight(0xfff3e3, 3); sun.position.set(cx - 9, 17, cz - 9); sun.target.position.set(cx, 0, cz); // from the south-east
+  const sun = new THREE.DirectionalLight(0xfff3e3, 3); // from the south-east. While walking it covers only the flat, for sharp shadows; the lobby gets no sun.
+  const aimSun = walk => { const [x, z, s] = walk ? [fx, fz, 11] : [cx, cz, 15]; sun.position.set(x - 9, 17, z - 9); sun.target.position.set(x, 0, z); Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 50 }); sun.shadow.camera.updateProjectionMatrix(); lobby.root.traverse(o => { if (o.isMesh) o.castShadow = !walk && o.receiveShadow; }); };
   sun.castShadow = true; sun.shadow.mapSize.setScalar(small ? 2048 : 4096); sun.shadow.normalBias = .018; sun.shadow.bias = -.0002; sun.shadow.radius = 4;
-  Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 50 }); scene.add(sun, sun.target);
+  aimSun(false); scene.add(sun, sun.target);
 
   await say('Planting the balcony, drawing the city…', 26); home.add(plantUp(plan, leafMaterial()));
   const city = buildCity(plan, outdoors(plan), small); scene.add(city);
   // Walking uses the baked light, one live sun, and a camera that sets its own exposure.
-  let ready = false; const under = new THREE.Mesh(solid([[-300, -.02, -300, 300, 0, 300]], [...plan.rooms, ...plan.doors].map(({ box: b }) => [b[0], -1, b[1], b[2], 1, b[3]])), new THREE.MeshBasicMaterial({ color: 0, side: THREE.DoubleSide })); under.visible = false; scene.add(under);
+  let ready = false; const under = new THREE.Mesh(solid([[-300, -.02, -300, 300, 0, 300]], [...places, ...plan.doors, ...plan.lobby.floors.map(f => ({ box: f.area }))].map(({ box: b }) => [b[0], -1, b[1], b[2], 1, b[3]])), new THREE.MeshBasicMaterial({ color: 0, side: THREE.DoubleSide })); under.visible = false; scene.add(under);
   const lens = new Lens(R, small, under), rooms = new Rooms(R, scene), studio = scene.environment, realSun = new THREE.Color(...SUNLIGHT).multiplyScalar(Math.PI);
   const hemi = scene.children.find(o => o.isHemisphereLight);
   const eye = new THREE.PerspectiveCamera(62, 1, .04, 1200); eye.rotation.order = 'YXZ';
@@ -253,7 +262,7 @@ try {
   const WIDEST = .5, NEAREST = 2, BEND = .4; let zoom = .5, seen = .5, tall = 1; try { zoom = Math.min(NEAREST, Math.max(WIDEST, +localStorage.getItem('flat-zoom') || .5)); } catch {} seen = zoom;
   const lensNow = () => { const w = $('view').clientWidth, h = $('view').clientHeight; if (!w || !h) return; tall = film ? (w > h ? .6009 : .7813) : (w > h ? .4615 : .692) / seen; const half = setLens(eye, tall * (1 - kick * .017), w / h, film || !ready ? 0 : BEND * Math.min(1, Math.max(0, (.77 - seen) / .27))); cone(half); }; const sharp = v => { v = Math.min(v, full); if (Math.abs(R.getPixelRatio() - v) > .01) R.setPixelRatio(v); };
   const inside = () => mode === 'walk';
-  const draw = (dt = 0) => { if (inside() && ready) { const now = film ? 'drawing' : room; if (now && reflectAt !== now) { reflectAt = now; const s = me.spot(now); glow.room.value.set(...plan.rooms.find(r => r.id === now).box); scene.environment = rooms.at(now, s.x, 1.45, s.z); } lens.draw(scene, eye, parts.floor, dt, small ? .4 : .5, pace < full ? 1 : small ? 1.15 : 1.3); } else { R.setRenderTarget(null); R.render(scene, inside() ? eye : cam); } };
+  const draw = (dt = 0) => { if (inside() && ready) { const now = film ? 'drawing' : room; if (now && reflectAt !== now) { reflectAt = now; const s = me.spot(now), at = places.find(r => r.id === now).mirror ?? [s.x, s.z]; glow.room.value.set(...places.find(r => r.id === now).box); scene.environment = rooms.at(now, at[0], 1.45, at[1]); } lens.draw(scene, eye, parts.floor, dt, small ? .4 : .5, pace < full ? 1 : small ? 1.15 : 1.3); } else { R.setRenderTarget(null); R.render(scene, inside() ? eye : cam); } };
   let started = false; const queue = () => { if (started && !queued) { queued = true; requestAnimationFrame(frame); } }, ask = () => { settle = 0; queue(); };
   // The room's name, letter by letter, as you walk in
   let titleTimer = 0; function reveal(q) {
@@ -340,7 +349,7 @@ try {
   /* Going places: a short dip to dark, then the eye settles into the room */
   const LOOK = { balcony: -.3, sidebalcony: .35, wash: 1.57 }; // rooms where the view is outside
   const cutTo = fn => { $('dip').classList.add('on'); setTimeout(() => { fn(); kick = still ? 0 : 15; ask(); requestAnimationFrame(() => requestAnimationFrame(() => $('dip').classList.remove('on'))); }, still ? 0 : 230); };
-  const jump = id => { yaw = me.jump(id); if (id in LOOK) yaw = LOOK[id]; pitch = -.06; level = me.y; vx = vz = 0; turning = false; ring.visible = false; if (room === id) reveal(plan.rooms.find(r => r.id === id)); ask(); };
+  const jump = id => { yaw = me.jump(id); if (id in LOOK) yaw = LOOK[id]; pitch = -.06; level = me.y; vx = vz = 0; turning = false; ring.visible = false; if (room === id) reveal(places.find(r => r.id === id)); ask(); };
   const travel = id => { stopTour(); cutTo(() => jump(id)); };
   function enter(how) {
     if (!film) return; $('open').classList.add('gone'); if (how !== 'tour' && !touch) grab();
@@ -350,7 +359,7 @@ try {
   $('enter').onclick = () => enter(); $('enterfull').onclick = () => fullScreen(true); $('entertour').onclick = () => enter('tour');
 
   /* Guided tour: walks from room to room, and stops to look at each */
-  const TOUR = ['drawing', 'balcony', 'kitchen', 'bed2', 'bed3', 'wash', 'bed1', 'drawing'];
+  const TOUR = ['lobby', 'drawing', 'balcony', 'kitchen', 'bed2', 'bed3', 'wash', 'bed1', 'drawing'];
   function startTour() { if (!inside()) setMode('walk'); letGo(); map(false); tour = { i: 0, wait: 0 }; dress(); hint(); next(); }
   function stopTour() { if (!tour) return; tour = null; me.path = []; turning = false; dress(); hint(); }
   function next() {
@@ -372,7 +381,7 @@ try {
     for (const k of ['walk', 'tilt', 'top']) $(k).setAttribute('aria-pressed', k === m);
     stage.classList.toggle('walk', m === 'walk'); stage.classList.toggle('above', m !== 'walk'); $('roof').hidden = m === 'walk';
     if (m !== 'walk') { stopTour(); letGo(); if (clean) fullScreen(false); } hint();
-    lid(m === 'walk' || roofOn); ground.visible = m !== 'walk'; city.visible = m === 'walk';
+    lid(m === 'walk' || roofOn); ground.visible = m !== 'walk'; city.visible = m === 'walk'; aimSun(m === 'walk');
     const bake = m === 'walk' && ready; glow.on.value = bake ? 1 : 0; R.toneMapping = bake ? THREE.AgXToneMapping : THREE.NeutralToneMapping; if (bake) { sun.color.copy(realSun); sun.intensity = 1; reflectAt = null; } else { sun.color.set(0xfff3e3); sun.intensity = 3; scene.environment = studio; glow.mirrorOn.value = 0; }
     hemi.intensity = bake ? 0 : m === 'walk' ? 1.05 : 1.2; hemi.color.set(0xfdfdff); hemi.groundColor.set(0xf1ebe2); scene.environmentIntensity = bake ? 1 : m === 'walk' ? .7 : .62; ring.visible = false; ctl.enabled = m !== 'walk'; R.shadowMap.needsUpdate = true;
     dom.setAttribute('aria-label', m === 'walk' ? 'Inside the flat at eye level. W A S D or arrow keys to move.' : '3D model of the flat from above');
@@ -384,11 +393,11 @@ try {
   const mark = id => { for (const b of $('rooms').querySelectorAll('button')) b.setAttribute('aria-current', b.dataset.id === id); };
   $('roof').onclick = e => { roofOn = !roofOn; lid(roofOn); e.target.setAttribute('aria-pressed', roofOn); R.shadowMap.needsUpdate = true; ask(); };
   look = r => { if (touch && innerWidth < 860 && !$('planbox').classList.contains('big') && document.activeElement?.closest?.('#plan')) return map(true); map(false); if (inside()) return travel(r.id); picked = picked === r.id ? null : r.id; mark(picked); drawPlan(); if (!picked) return go(whole()); const [a, b, c, d] = r.box; go(goal(true, (a + c) / 2, (b + d) / 2, Math.max(c - a, 2) + 2, Math.max(d - b, 2) + 2)); };
-  for (const r of plan.rooms) { const b = document.createElement('button'); const m = document.createElement('small'), f = v => v.toFixed(1); m.textContent = `${f(r.box[2] - r.box[0])} × ${f(r.box[3] - r.box[1])}`; b.append(r.name, m); b.dataset.id = r.id; b.id = 'go-' + r.id; b.onclick = () => look(r); $('rooms').append(b); }
+  for (const r of [...plan.lobby.rooms, ...plan.rooms]) { const b = document.createElement('button'); const m = document.createElement('small'), f = v => v.toFixed(1); m.textContent = `${f(r.box[2] - r.box[0])} × ${f(r.box[3] - r.box[1])}`; b.append(r.name, m); b.dataset.id = r.id; b.id = 'go-' + r.id; b.onclick = () => look(r); $('rooms').append(b); }
   { const a = document.createElement('a'); a.href = '#sizes-and-checks'; a.textContent = 'Sizes and checks'; $('rooms').append(a); }
 
   /* Look, walk and open doors */
-  const rayc = new THREE.Raycaster(), solidThings = [...parts.walls, ...parts.floor, ...parts.ceiling, ...parts.doors.flatMap(d => d.meshes), ...parts.things];
+  const rayc = new THREE.Raycaster(), solidThings = [...parts.walls, ...parts.floor, ...parts.ceiling, ...parts.doors.flatMap(d => d.meshes), ...parts.things, ...lobby.meshes];
   function pointAt(px, py) {
     const q = dom.getBoundingClientRect(); eye.updateMatrixWorld();
     rayc.setFromCamera(new THREE.Vector2(...unbend((px - q.left) / q.width * 2 - 1, 1 - (py - q.top) / q.height * 2)), eye);
@@ -434,15 +443,15 @@ try {
     if (film) return; if (free && e.code === 'Escape') return letGo(); if (free && e.code === 'Space') e.preventDefault(); if (!inside() || e.ctrlKey || e.metaKey || e.altKey) return; const arrow = e.code.startsWith('Arrow'); if (arrow ? document.activeElement !== dom : !/^(Key[WASD]|Shift(Left|Right))$/.test(e.code)) return; if (arrow) e.preventDefault(); keys.add(e.code); ask(); });
   addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); over = null; });
 
-  ctl.enablePan = false; ctl.maxPolarAngle = 1.5; ctl.minDistance = 5; ctl.maxDistance = 90;
+  ctl.enablePan = false; ctl.maxPolarAngle = 1.5; ctl.minDistance = 5; ctl.maxDistance = 140;
   ctl.addEventListener('change', ask); ctl.addEventListener('start', () => cancelAnimationFrame(anim));
   const size = () => { const w = $('view').clientWidth, h = $('view').clientHeight; if (!w || !h) return; full = Math.min(devicePixelRatio, small ? 1.6 : 2, Math.sqrt((small ? 1.7e6 : 4.2e6) / (w * h))); if (!last) R.setPixelRatio(full); R.setSize(w, h); cam.aspect = w / h; lensNow(); if (innerWidth > 859) cam.setViewOffset(w, h, 120, 0, w, h); else cam.clearViewOffset(); cam.updateProjectionMatrix(); };
   host.prepend(dom); dom.setAttribute('role', 'application'); size();
   await say('Bringing in the daylight…', 40);
-  try { await loadLight(R, parts, k => say(`Bringing in the daylight… ${Math.round(k * 100)}%`, 40 + k * 58)); ready = true; } catch (e) { console.warn('Baked light not used:', e.message); }
+  try { await loadLight(R, parts, lobbyMaps, k => say(`Bringing in the daylight… ${Math.round(k * 100)}%`, 40 + k * 58)); ready = true; } catch (e) { console.warn('Baked light not used:', e.message); }
   started = true; setMode('walk'); $('load').hidden = true; $('start').hidden = false;
   const ro = new ResizeObserver(() => { size(); if (!inside() && !picked) snap(); draw(); }); ro.observe(host);
-  window.flat = { shot(a) { film.a = film.b = a; ask(); }, set zoom(v) { setZoom(v, false); seen = zoom; ask(); }, setZoom, get lensAngle() { return [half0 * 114.6, Math.atan(tall) * 114.6]; }, get zoom() { return zoom; }, enter, fullScreen, map, startTour, get film() { return !!film; }, get tour() { return tour; }, get clean() { return clean; }, lens, glow, setMode, R, scene, me, eye, parts, jump, get yaw() { return yaw; }, get pitch() { return pitch; }, get free() { return free; }, set yaw(v) { yaw = v; ask(); }, set pitch(v) { pitch = v; ask(); } };
+  window.flat = { shot(a) { film.a = film.b = a; ask(); }, set zoom(v) { setZoom(v, false); seen = zoom; ask(); }, setZoom, get lensAngle() { return [half0 * 114.6, Math.atan(tall) * 114.6]; }, get zoom() { return zoom; }, enter, fullScreen, map, startTour, get film() { return !!film; }, get tour() { return tour; }, get clean() { return clean; }, lens, glow, setMode, R, scene, me, eye, parts, lobby, jump, get yaw() { return yaw; }, get pitch() { return pitch; }, get free() { return free; }, set yaw(v) { yaw = v; ask(); }, set pitch(v) { pitch = v; ask(); } };
 } catch (e) { $('msg').textContent = 'The 3D model could not start in this browser. The room sizes and checks below still work.'; $('load').lastElementChild.hidden = true; console.error(e); }
 </script>
 </body>

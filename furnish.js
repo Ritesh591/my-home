@@ -120,6 +120,7 @@ export function plantUp(plan, mat) {
     bed = b.box; const [x0, , x1] = bed;
     if (b.fill) for (let x = x0 + .1; x < x1 - .08; x += .125) for (const z of [mid - .15, mid, mid + .13]) grow[b.fill[0]](x + (R() - .5) * .06, z + (R() - .5) * .05, b.fill[1] * (.85 + R() * .3));
     for (const [kind, x, h] of b.plants) grow[kind](x, mid, h);
+    if (b.bare) continue;
     // Low green: over the soil, up against the kerb, and spilling over it here and there
     for (let i = 0; i < (x1 - x0) * 260; i++) { const x = x0 + R() * (x1 - x0), kerb = R() < .42, spill = Math.sin(x * 2.3) + Math.sin(x * 5.1 + 1) > .2, k = R(), z = kerb ? -.6 - k * .13 : -.6 + R() * .45, y = kerb ? (spill ? .47 - k * k * .06 : .2 + R() * .22) : .02 + R() * b.cover; if (kerb && !spill && z < -.6) continue; put('leaf', V(x, y, z), kerb ? Math.PI + (R() - .5) * 2.4 : R() * T, .5 + R() * .9, .06 + R() * .05, .045 + R() * .03, 1.5); }
   }
