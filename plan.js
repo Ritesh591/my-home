@@ -96,7 +96,72 @@ export default {
   railing: { id: 'G1', box: [7.254, -0.085, 12.74, -0.07] },
 
   // Open edges where the home ends: nothing to see, but nobody walks past them.
-  limits: [[12.161, 5.73, 15.118, 5.822]],
+  limits: [],
+
+  // The common area of B block, measured from the block plan (flats 202 to 1402 are this flat, turned half round).
+  // Lobby 27'8" x 9'4", lifts 8'0" x 8'7" and 8'7" x 7'6", stair 13'8" wide. Heights, windows and finishes are not on that plan.
+  lobby: {
+    rooms: [
+      { id: 'lobby', name: 'Lift lobby', box: [12.305, 5.73, 20.716, 8.625], stand: [19.3, 8.2, 14.2, 6.2], mirror: [15.6, 7.2] },
+      { id: 'stairs', name: 'Stairs', box: [15.132, 8.625, 19.27, 14.27], stand: [18.335, 8.95, 18.0, 13] },
+    ],
+    // shaft: the wall runs on above and below this floor
+    walls: [
+      { box: [12.1, 5.7, 12.305, 8.73] },
+      { box: [15.118, 5.53, 18.0, 5.73] },
+      { box: [18.0, 4.511, 18.12, 5.73] },
+      { box: [18.0, 4.389, 20.865, 4.511] },
+      { box: [20.716, 4.511, 20.865, 10.34] },
+      { box: [19.42, 10.34, 20.865, 10.49] },
+      { box: [19.27, 8.625, 19.42, 14.42], shaft: true },
+      { box: [14.982, 14.27, 19.27, 14.42], shaft: true },
+      { box: [14.982, 8.625, 15.132, 14.27], shaft: true },
+      { box: [12.1, 9.82, 14.982, 9.97] },
+      { box: [12.1, 8.73, 12.305, 9.82] },
+    ],
+    // Stone on the two lift walls: from is its corner, tile is one piece (up, across)
+    cladding: [
+      { id: 'a', box: [12.305, 5.718, 12.322, 8.73], from: [5.718, 0], tile: [2.95, 1.004] },
+      { id: 'b', box: [14.991, 5.73, 18.12, 5.747], from: [14.991, 0], tile: [2.95, 1.043] },
+    ],
+    // Lifts: at is the middle of the opening on the wall's face, hole is what is cut out, button is how far to the side
+    liftHead: 2.42,
+    lifts: [
+      { id: 'L1', at: [12.322, 7.17], face: '+x', width: 1.45, button: -0.9, hole: [12.0, 6.445, 12.4, 7.895] },
+      { id: 'L2', at: [16.53, 5.747], face: '+z', width: 1.45, button: 0.9, hole: [15.805, 5.4, 17.255, 5.8] },
+    ],
+    doors: [
+      { no: '501', at: [12.305, 9.275], face: '+x', width: 0.92, handle: 1, plate: { at: [12.75, 9.82], face: '-z' } },
+      { no: '503', at: [20.716, 5.13], face: '-x', width: 1.0, handle: 1, plate: { at: [20.3, 4.511], face: '+z' } },
+      { no: '504', at: [20.716, 9.25], face: '-x', width: 1.0, handle: -1, plate: { at: [20.716, 10.06], face: '-x' } },
+    ],
+    own: { at: [12.72, 4.511], face: '+z' },
+    floors: [
+      { id: 'hall', area: [12.305, 5.73, 20.716, 8.625], slab: [2.10275, 0.965] },
+      { id: 'a501', area: [12.305, 8.625, 14.982, 9.82], slab: [1.3385, 1.195] },
+      { id: 'a503', area: [18.12, 4.511, 20.716, 5.73], slab: [1.298, 1.219] },
+      { id: 'a504', area: [19.42, 8.625, 20.716, 10.34], slab: [1.296, 0.8575] },
+      { id: 'foot', area: [15.132, 8.625, 19.27, 9.53], slab: [2.069, 0.905] },
+    ],
+    strips: [[12.305, 5.721, 14.996, 5.739], [15.132, 8.616, 19.27, 8.634]],
+    // The floor above, seen only from the stair landing: closes off where its own private foyer is.
+    above: { walls: [[12.1, 4.389, 15.118, 4.511], [14.996, 4.511, 15.118, 5.73], [12.1, 4.511, 12.305, 5.7]], area: [12.305, 4.511, 14.996, 5.73] },
+    // Two flights round a middle wall. up and down are the left and right edges of the flights.
+    stair: { rise: 1.525, steps: 10, going: 0.3067, foot: 9.53, end: 14.27, up: [17.4, 19.27], down: [15.132, 16.95], middle: [16.95, 9.38, 17.4, 12.41], landing: [15.132, 12.29, 19.27, 14.27],
+      windows: [[15.8, 2.5, 18.6, 4.25], [15.8, -0.55, 18.6, 1.2]] },
+    raft: [13.3, 6.68, 19.7, 7.68],
+    lamps: [[13.2, 5.12], [14.3, 5.12], [13.64, 9.2], [18.75, 5.12], [20.0, 5.12], [20.07, 9.05], [20.07, 9.9], [18.335, 9.05], [16.04, 9.05]],
+    end: { x: 20.716, z: [5.76, 8.6], bench: [20.2, 6.55, 20.64, 7.81] },
+    // room is how far the leaves may spread
+    pots: [
+      { at: [20.4, 6.12], r: 0.19, h: 0.46, room: [19.7, 5.6, 20.67, 6.7], plants: [['palm', 1.25], ['broad', 0.7]] },
+      { at: [20.4, 8.24], r: 0.19, h: 0.46, room: [19.7, 7.6, 20.67, 8.9], plants: [['palm', 1.15], ['broad', 0.75]] },
+      { at: [14.74, 4.77], r: 0.17, h: 0.42, room: [14.1, 4.52, 14.99, 5.4], plants: [['palm', 1.05], ['broad', 0.6]] },
+    ],
+    solid: [[20.2, 6.55, 20.716, 7.81], [20.21, 5.93, 20.716, 6.31], [20.21, 8.05, 20.716, 8.43], [14.57, 4.511, 14.996, 4.94]],
+    // The way down and the flight above the landing are there to see, not to walk on.
+    limits: [[15.132, 9.5, 16.95, 9.56], [15.132, 12.24, 16.95, 12.3]],
+  },
 
   // Plants in the planters: [kind, x, height]. They grow between the kerb and the wall, and never through glass.
   // bed is the kind that fills the whole length; cover is the low green on the soil and over the kerb.

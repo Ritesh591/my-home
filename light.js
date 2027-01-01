@@ -5,11 +5,11 @@ import * as THREE from 'three';
 export const RES = { shell: .02, things: .02, doors: .025, unseen: .2 };
 
 // Cut one mesh into pieces that face one of six ways. Returns the pieces and a mesh whose corners belong to one piece each.
-export function cut(geo, joinByPlace) {
+export function cut(geo, joinByPlace, o = 1) {
   const p = geo.attributes.position.array, n = geo.attributes.normal.array, uv = geo.attributes.uv.array, I = geo.index.array, nt = I.length / 3, nv = p.length / 3;
   const face = new Uint8Array(nt), up = new Int32Array(nt).map((_, i) => i), find = a => { while (up[a] !== a) a = up[a] = up[up[a]]; return a; };
   const place = new Int32Array(nv).map((_, i) => i);
-  if (joinByPlace) { const seen = new Map(); for (let i = 0; i < nv; i++) { const k = (Math.round((p[i * 3] + 1) * 2e3) * 65536 + Math.round((p[i * 3 + 1] + 1) * 2e3)) * 65536 + Math.round((p[i * 3 + 2] + 1) * 2e3); if (seen.has(k)) place[i] = seen.get(k); else seen.set(k, i); } }
+  if (joinByPlace) { const seen = new Map(); for (let i = 0; i < nv; i++) { const k = (Math.round((p[i * 3] + o) * 2e3) * 65536 + Math.round((p[i * 3 + 1] + o) * 2e3)) * 65536 + Math.round((p[i * 3 + 2] + o) * 2e3); if (seen.has(k)) place[i] = seen.get(k); else seen.set(k, i); } }
   const at = new Map();
   for (let t = 0; t < nt; t++) {
     const [a, b, c] = [I[t * 3] * 3, I[t * 3 + 1] * 3, I[t * 3 + 2] * 3], ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
@@ -33,10 +33,11 @@ export function cut(geo, joinByPlace) {
 export const baked = parts => [...parts.walls, ...parts.floor, ...parts.ceiling].map(m => [m, 'shell']).concat(parts.things.filter(m => m.name !== 'things glass').map(m => [m, 'things']));
 export const leafMeshes = parts => parts.doors.flatMap((d, i) => d.meshes.filter(m => !/glass/.test(m.userData.mat)).map(m => [m, i]));
 
-// Places in pixels to texture coordinates. A place is [x, y, w, h]; the surface keeps .3 px clear of the rim.
+// Places in pixels to texture coordinates. A place is [x, y, w, h]; the surface runs from the middle of its first dot to the middle
+// of its last, so that it never picks up light from the piece beside it.
 export function coords(cutMesh, places, size, first = 0) {
   const { geo, charts, of } = cutMesh, p = geo.attributes.position.array, out = new Float32Array(of.length * 2);
-  for (let i = 0; i < of.length; i++) { const c = charts[of[i]], q = (first + of[i]) * 4; [c.u, c.v].forEach((a, k) => { const len = c.hi[a] - c.lo[a], f = len > 1e-6 ? (p[i * 3 + a] - c.lo[a]) / len : .5; out[i * 2 + k] = (places[q + k] + .3 + f * (places[q + 2 + k] - .6)) / size; }); }
+  for (let i = 0; i < of.length; i++) { const c = charts[of[i]], q = (first + of[i]) * 4; [c.u, c.v].forEach((a, k) => { const len = c.hi[a] - c.lo[a], f = len > 1e-6 ? (p[i * 3 + a] - c.lo[a]) / len : .5; out[i * 2 + k] = (places[q + k] + .5 + f * (places[q + 2 + k] - 1)) / size; }); }
   return out;
 }
 export const pixels = (len, res) => Math.max(1, Math.ceil(len / res + .6 - 1e-3));
@@ -56,17 +57,21 @@ export function fineness(plan, h, group, mat) {
 THREE.ShaderChunk.colorspace_fragment += '\n#ifndef TONE_MAPPING\ngl_FragColor.rgb=max(gl_FragColor.rgb,vec3(0.))/(1.+4.*max(0.,max(gl_FragColor.r,max(gl_FragColor.g,gl_FragColor.b))));\n#endif';
 const EXPAND = 'vec3 expand(vec3 c){return c/max(1.-4.*max(c.r,max(c.g,c.b)),.006);}\n';
 // Shared by every material: on = baked light (walking) or plain light (seen from above); mirror = what the floor reflects.
-export const glow = { on: { value: 0 }, map: { value: null }, mirror: { value: null }, deep: { value: null }, mirrorAt: { value: new THREE.Matrix4() }, mirrorOn: { value: 0 }, eye: { value: new THREE.Vector4() }, room: { value: new THREE.Vector4() } };
+export const glow = { on: { value: 0 }, map: { value: null }, lobby: { value: null }, mirror: { value: null }, deep: { value: null }, mirrorAt: { value: new THREE.Matrix4() }, mirrorOn: { value: 0 }, eye: { value: new THREE.Vector4() }, room: { value: new THREE.Vector4() } };
 
 // Let a standard material take its bounced light and skylight from the map. kind: '' still thing, 'floor', 'leaf' (a door: two maps, shut and open).
-export function lit(m, kind = '') {
+// indoor: part of the lobby, which has its own map and never sees the sun.
+export function lit(m, kind = '', indoor = false) {
   const before = m.onBeforeCompile, key = m.customProgramCacheKey?.() ?? '', pose = { value: 0 };
-  m.defines = { ...m.defines, ['LIT' + (kind || 'still').toUpperCase()]: 1 };
+  m.defines = { ...m.defines, ['LIT' + (kind || 'still').toUpperCase()]: 1, ...(indoor ? { INDOOR: 1 } : {}) };
   m.onBeforeCompile = (s, r) => {
-    before.call(m, s, r); Object.assign(s.uniforms, { uOn: glow.on, tL: glow.map, tM: glow.mirror, tD: glow.deep, uMM: glow.mirrorAt, uMO: glow.mirrorOn, uEye: glow.eye, uRoom: glow.room, uPose: pose });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 uv1,uv2;varying vec2 vL1,vL2;varying vec4 vMir;varying vec3 vWp;uniform mat4 uMM;').replace('#include <project_vertex>', '#include <project_vertex>\nvL1=uv1;vL2=uv2;vWp=(modelMatrix*vec4(transformed,1.)).xyz;vMir=uMM*vec4(vWp,1.);');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tL,tM,tD;uniform float uMO,uPose;uniform vec4 uEye,uRoom;varying vec2 vL1,vL2;varying vec4 vMir;varying vec3 vWp;\nuniform float uOn;\n' + EXPAND + MIRROR)
+    before.call(m, s, r); Object.assign(s.uniforms, { uOn: glow.on, tL: indoor ? glow.lobby : glow.map, tM: glow.mirror, tD: glow.deep, uMM: glow.mirrorAt, uMO: glow.mirrorOn, uEye: glow.eye, uRoom: glow.room, uPose: pose });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 uv1,uv2;centroid varying vec2 vL1,vL2;varying vec4 vMir;varying vec3 vWp;uniform mat4 uMM;').replace('#include <project_vertex>', '#include <project_vertex>\nvL1=uv1;vL2=uv2;vWp=(modelMatrix*vec4(transformed,1.)).xyz;vMir=uMM*vec4(vWp,1.);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tL,tM,tD;uniform float uMO,uPose;uniform vec4 uEye,uRoom;centroid varying vec2 vL1,vL2;varying vec4 vMir;varying vec3 vWp;\nuniform float uOn;\n' + EXPAND + MIRROR)
       .replace('#include <lights_fragment_maps>', `
+        #ifdef INDOOR
+        reflectedLight.directDiffuse*=1.-uOn;reflectedLight.directSpecular*=1.-uOn;
+        #endif
         vec3 lm=texture2D(tL,vL1).rgb;
         #ifdef LITLEAF
         lm=mix(lm,texture2D(tL,vL2).rgb,uPose);
@@ -99,21 +104,24 @@ const pass = (R, mat, target) => { quad.material = mat; R.setRenderTarget(target
 const shader = (uniforms, fragmentShader, o = {}) => new THREE.ShaderMaterial({ uniforms, vertexShader: FLAT, fragmentShader: 'precision highp float;varying vec2 u;' + fragmentShader, depthTest: false, depthWrite: false, ...o });
 
 // Fetch the light maps and unpack them on the graphics card. The first picture holds brightness in 16 bits, as steps of a stop; the second holds colour.
-export async function loadLight(R, parts, progress = () => {}) {
-  const table = await (await fetch('./light-places.json')).json(), S = table.size, places = table.places;
+export async function loadLight(R, parts, lobby, progress = () => {}) {
+  const [table, near] = await Promise.all(['./light-places.json', './lobby-places.json'].map(async f => (await fetch(f)).json())), S = table.size, places = table.places, bytes = table.bytes + near.bytes;
   let got = 0; const fetched = async f => { // read piece by piece, so the page can show how far it is
     const r = await fetch(f); if (!r.ok) throw new Error(f + ' is missing'); if (!r.body?.getReader) return URL.createObjectURL(await r.blob());
-    const d = r.body.getReader(), all = []; for (;;) { const { done, value } = await d.read(); if (done) break; all.push(value); got += value.length; progress(Math.min(1, got / table.bytes)); } return URL.createObjectURL(new Blob(all, { type: 'image/png' })); };
+    const d = r.body.getReader(), all = []; for (;;) { const { done, value } = await d.read(); if (done) break; all.push(value); got += value.length; progress(Math.min(1, got / bytes)); } return URL.createObjectURL(new Blob(all, { type: 'image/png' })); };
   const take = async f => { const u = await fetched(f), t = await new THREE.TextureLoader().loadAsync(u); URL.revokeObjectURL(u); t.colorSpace = THREE.NoColorSpace; t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.flipY = true; return t; };
-  const [a, b] = await Promise.all([take('./light-level.png'), take('./light-colour.png')]);
+  const [a, b, a2, b2] = await Promise.all(['./light-level.png', './light-colour.png', './lobby-level.png', './lobby-colour.png'].map(take));
   // Same home as the one that was baked? Every piece must have the size it had then.
   const list = [], add = (m, g, mat) => { const c = cut(m.geometry, g === 'shell'); list.push([m, g, mat, c]); return c.charts.length; };
   let n = 0; const first = []; for (const [m, g] of baked(parts)) { first.push(n); n += add(m, g, m.userData.mat); }
   const doors = leafMeshes(parts), dc = doors.map(([m]) => cut(m.geometry, false)), one = dc.reduce((s, c) => s + c.charts.length, 0);
   if ((n + one * 2) * 4 !== places.length) throw new Error('The home has changed since its light was baked');
-  const rt = new THREE.WebGLRenderTarget(S, S, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  const near1 = lobby.reduce((s, [, c]) => s + c.charts.length, 0); if (near1 * 4 !== near.places.length) throw new Error('The lobby has changed since its light was baked');
+  const unpack = (a, b, S, table) => { const rt = new THREE.WebGLRenderTarget(S, S, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   const q = shader({ a: { value: a }, b: { value: b } }, `uniform sampler2D a,b;void main(){vec3 l=floor(texture2D(a,u).rgb*255.+.5),c=texture2D(b,u).rgb;float y=exp2((l.r*256.+l.g)/${table.steps.toFixed(1)}-${table.low.toFixed(1)});vec3 k=c*c;k/=max(dot(k,vec3(.2126,.7152,.0722)),1e-4);gl_FragColor=vec4(k*y,1.);}`, { toneMapped: false });
-  pass(R, q, rt); R.setRenderTarget(null); a.dispose(); b.dispose(); q.dispose(); glow.map.value = rt.texture;
+  pass(R, q, rt); R.setRenderTarget(null); a.dispose(); b.dispose(); q.dispose(); return rt.texture; };
+  glow.map.value = unpack(a, b, S, table); glow.lobby.value = unpack(a2, b2, near.size, near);
+  { let f = 0; for (const [m, c] of lobby) { c.geo.setAttribute('uv1', new THREE.BufferAttribute(coords(c, near.places, near.size, f), 2)); f += c.charts.length; m.geometry.dispose(); m.geometry = c.geo; } }
   const uvOf = (c, f) => new THREE.BufferAttribute(coords(c, places, S, f), 2);
   list.forEach(([m, , , c], i) => { c.geo.setAttribute('uv1', uvOf(c, first[i])); m.geometry.dispose(); m.geometry = c.geo; });
   let k = n; doors.forEach(([m], i) => { const c = dc[i]; c.geo.setAttribute('uv1', uvOf(c, k)); c.geo.setAttribute('uv2', uvOf(c, k + one)); k += c.charts.length; m.geometry.dispose(); m.geometry = c.geo; });
