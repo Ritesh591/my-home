@@ -1,6 +1,6 @@
 // Flat 502: the one plan file. Every view, and every later step, reads its sizes from here.
 // 1 unit = 1 metre. x runs across the plan, z runs down the plan, y is up.
-// Balcony side (-z) is south, kitchen side (+z) is north, Bedroom 3 side (-x) is east, entrance and Bedroom 1 side (+x) is west.
+// Balcony side (-z) is south, kitchen side (+z) is north, Master bedroom side (-x) is east, entrance and Bedroom 1 side (+x) is west.
 // Every box is [x0, z0, x1, z1]. y = 0 is the finished floor.
 export default {
   name: 'Flat 502',
@@ -23,8 +23,8 @@ export default {
     { id: 'wash', name: 'Wash', box: [2.728, 5.553, 4.861, 7.026], printed: [2.1336, 1.4732] },
     { id: 'bed1', name: 'Bedroom 1', box: [11.034, 1.341, 14.996, 4.389], printed: [3.9624, 3.0480] },
     { id: 'toilet1', name: 'Toilet 1', box: [12.862, 0, 14.996, 1.219], printed: [2.1336, 1.2192] },
-    { id: 'bed2', name: 'Bedroom 2', box: [4.084, 0, 7.132, 3.048], printed: [3.0480, 3.0480] },
-    { id: 'bed3', name: 'Bedroom 3', box: [0.609, 0, 3.962, 4.09], printed: [3.3528, 4.0894] },
+    { id: 'bed2', name: 'Kids room', box: [4.084, 0, 7.132, 3.048], printed: [3.0480, 3.0480] },
+    { id: 'bed3', name: 'Master bedroom', box: [0.609, 0, 3.962, 4.09], printed: [3.3528, 4.0894] },
     { id: 'toilet2', name: 'Toilet 2', box: [3.033, 4.212, 4.861, 5.432], printed: [1.8288, 1.2192] },
     { id: 'toilet3', name: 'Toilet 3', box: [0.609, 4.212, 2.911, 5.432], printed: [2.2860, 1.2192] },
     { id: 'balcony', name: 'Balcony', box: [7.254, 0, 11.034, 1.067], printed: [3.7846, 1.0668] },
@@ -76,8 +76,8 @@ export default {
     { id: 'D1', name: 'Main entrance', box: [12.183, 4.511, 12.305, 5.578], hinge: [12.183, 5.578], open: '-x' },
     { id: 'D2', name: 'Bedroom 1', box: [11.034, 4.389, 11.96, 4.511], hinge: [11.034, 4.389], open: '-z' },
     { id: 'D3', name: 'Toilet 1', box: [12.862, 1.219, 13.637, 1.341], hinge: [12.862, 1.219], open: '-z' },
-    { id: 'D4', name: 'Bedroom 2', box: [4.084, 3.048, 5.014, 3.17], hinge: [4.084, 3.048], open: '-z' },
-    { id: 'D5', name: 'Bedroom 3', box: [3.962, 3.17, 4.084, 4.09], hinge: [3.962, 4.09], open: '-x' },
+    { id: 'D4', name: 'Kids room', box: [4.084, 3.048, 5.014, 3.17], hinge: [4.084, 3.048], open: '-z' },
+    { id: 'D5', name: 'Master bedroom', box: [3.962, 3.17, 4.084, 4.09], hinge: [3.962, 4.09], open: '-x' },
     { id: 'D6', name: 'Toilet 2', box: [4.084, 4.09, 4.861, 4.212], hinge: [4.861, 4.212], open: '+z' },
     { id: 'D7', name: 'Toilet 3', box: [2.133, 4.09, 2.911, 4.212], hinge: [2.911, 4.212], open: '+z' },
     { id: 'D8', name: 'Wash', box: [4.861, 5.553, 4.968, 6.401], hinge: [4.861, 5.553], open: '-x' },
@@ -87,8 +87,8 @@ export default {
 
   windows: [
     { id: 'W1', name: 'Toilet 1', box: [13.432, -0.122, 14.039, 0], sill: 'toiletSill', head: 'windowHead' },
-    { id: 'W3', name: 'Bedroom 2', box: [4.697, -0.122, 6.532, 0], sill: 'windowSill', head: 'windowHead' },
-    { id: 'W4', name: 'Bedroom 3', box: [1.326, -0.122, 3.179, 0], sill: 'windowSill', head: 'windowHead' },
+    { id: 'W3', name: 'Kids room', box: [4.697, -0.122, 6.532, 0], sill: 'windowSill', head: 'windowHead' },
+    { id: 'W4', name: 'Master bedroom', box: [1.326, -0.122, 3.179, 0], sill: 'windowSill', head: 'windowHead' },
     { id: 'W5', name: 'Toilet 3', box: [0.488, 4.807, 0.609, 5.432], sill: 'toiletSill', head: 'windowHead' },
     { id: 'V1', name: 'Fan, Toilets 2 and 3', box: [2.911, 4.968, 3.033, 5.268], sill: 'fanSill', head: 'fanHead', fan: true },
   ],
