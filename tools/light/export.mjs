@@ -6,9 +6,9 @@ import { buildHome } from '../../build.js';
 import { buildLobby, lobbyLit } from '../../lobby.js';
 import { cut, baked, leafMeshes, pixels } from '../../light.js';
 import { LAMPS } from '../../materials.js';
+import { give } from './surfaces.mjs';
 const out = process.argv[2], { home, parts } = buildHome(plan, {}), lobby = buildLobby(plan, {}); home.updateMatrixWorld(true); lobby.root.updateMatrixWorld(true);
-// What share of the light each surface gives back
-const give = { paint: [.8, .77, .72], bath: [.3, .31, .31], teak: [.28, .2, .13], soil: [.05, .04, .03], walnut: [.16, .1, .065], granite: [.02, .02, .02], cabinet: [.8, .76, .67], linen: [.62, .55, .46], cotton: [.85, .82, .75], wool: [.5, .44, .37], olive: [.16, .15, .08], steel: [.5, .48, .45], black: [.015, .015, .015], ceramic: [.87, .85, .8], screen: [.01, .01, .01], mirror: [.7, .7, .7], brass: [.5, .36, .15], pot: [.06, .055, .05], sign: [.03, .025, .02], tread: [.64, .59, .5], stone: [.64, .59, .5], threshold: [.64, .59, .5], marble: [.64, .59, .5], clad: [.55, .47, .37], lobby: [.64, .59, .5] };
+
 const T = [], tri = (m, mat) => { const lamp = LAMPS[mat] ?? [0, 0, 0], c = LAMPS[mat] ? [0, 0, 0] : give[mat] ?? give[mat.split(' ')[0]]; if (!c) throw new Error(mat); const p = m.geometry.attributes.position, I = m.geometry.index.array, v = [0, 1, 2].map(() => m.position.clone()); for (let i = 0; i < I.length; i += 3) { v.forEach((q, k) => q.fromBufferAttribute(p, I[i + k]).applyMatrix4(m.matrixWorld)); T.push(...v.flatMap(q => q.toArray()), ...c, ...lamp); } };
 for (const root of [home, lobby.root]) root.traverse(m => { if (m.isMesh && m.userData.mat !== 'glass') tri(m, m.userData.mat); });
 fs.writeFileSync(out + '/tris.bin', Buffer.from(new Float32Array(T).buffer));

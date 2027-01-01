@@ -3,10 +3,12 @@ import * as THREE from 'three';
 
 let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
 
+const TINTED = new Set(['goods', 'cloth']), shade = new THREE.Color(); // these take the colour in bag.tint, corner by corner
+
 export class Bag {
-  constructor() { this.m = {}; this.at = new THREE.Matrix4(); }
+  constructor() { this.m = {}; this.at = new THREE.Matrix4(); this.tint = '#fff'; }
   // uv is in metres. grain is the axis the texture's long direction follows. Each piece starts at its own place in the texture.
-  put(mat, P, N, I, { grain = 'x', move = true, matrix, sides, map } = {}) {
+  put(mat, P, N, I, { grain = 'x', move = true, matrix, sides, map, tints } = {}) {
     const b = this.m[mat] ??= { P: [], N: [], U: [], I: [] }, s = b.P.length / 3, M = this.at.clone(), g = 'xyz'.indexOf(grain), du = move ? rnd() * 9 : 0, dv = move ? rnd() * 9 : 0;
     if (matrix) M.multiply(matrix); const R = new THREE.Matrix3().setFromMatrix4(M), v = new THREE.Vector3(), n = new THREE.Vector3();
     const U = new Float32Array(P.length / 3 * 2);
@@ -18,6 +20,7 @@ export class Bag {
     }
     for (let i = 0; i < P.length / 3; i++) { v.fromArray(P, i * 3).applyMatrix4(M); n.fromArray(N, i * 3).applyMatrix3(R).normalize(); b.P.push(v.x, v.y, v.z); b.N.push(n.x, n.y, n.z); b.U.push(U[i * 2], U[i * 2 + 1]); }
     for (const i of I) b.I.push(i + s);
+    if (TINTED.has(mat)) { b.C ??= []; shade.set(this.tint); for (let i = 0; i < P.length / 3; i++) { if (tints) shade.set(tints[i]); b.C.push(shade.r, shade.g, shade.b); } }
   }
   // Rounded box from corner to corner. fold(x, y, z) pushes the surface out, for cloth.
   box(mat, x0, y0, z0, x1, y1, z1, r = .003, o = {}) {
@@ -46,7 +49,7 @@ export class Bag {
   }
   disc(mat, x, y0, y1, z, r, e = .003, o = {}) { this.turn(mat, x, 0, z, [[0, y0], [r - e, y0], [r - e * .3, y0 + e * .3], [r, y0 + e], [r, y1 - e], [r - e * .3, y1 - e * .3], [r - e, y1], [0, y1]], { n: r > .15 ? 48 : 20, flatTop: r > .1, ...o }); }
   rod(mat, a, b, r, o = {}) {
-    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), L = A.distanceTo(B), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()), g = new THREE.CapsuleGeometry(r, Math.max(.001, L - 2 * r), 3, 12);
+    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), L = A.distanceTo(B), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()), g = new THREE.CapsuleGeometry(r, Math.max(.001, L - 2 * r), (o.n ?? 12) < 9 ? 1 : 3, o.n ?? 12);
     this.put(mat, [...g.attributes.position.array], [...g.attributes.normal.array], [...g.index.array], { map: Array.from(g.attributes.uv.array, (v, i) => i % 2 ? v * 6.283 * r : 0).map((v, i, a) => i % 2 ? g.attributes.uv.array[i - 1] * 6.283 * r : g.attributes.uv.array[i + 1] * L), ...o, matrix: new THREE.Matrix4().compose(A.add(B).multiplyScalar(.5), q, new THREE.Vector3(1, 1, 1)) });
   }
   // Stuffed cushion, w x h, t thick, standing on its lower edge; matrix places it.
@@ -59,7 +62,7 @@ export class Bag {
     const back = (n + 1) ** 2; for (const [a, b] of R) I.push(a, b, b + back, a, b + back, a + back);
     this.put(mat, P, N, I, { map: P.filter((_, i) => i % 3 < 2), ...o, matrix });
   }
-  geometries() { return Object.fromEntries(Object.entries(this.m).map(([k, b]) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.U, 2)); g.setIndex(b.I); return [k, g]; })); }
+  geometries() { return Object.fromEntries(Object.entries(this.m).map(([k, b]) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.U, 2)); if (b.C) g.setAttribute('color', new THREE.Float32BufferAttribute(b.C, 3)); g.setIndex(b.I); return [k, g]; })); }
 }
 
 const uniq = a => [...new Set(a.map(v => Math.round(v * 1e4) / 1e4))].sort((p, q) => p - q);

@@ -1,9 +1,10 @@
 // Walking: where the body can stand, how doors move, how to get from A to B. No drawing here, so it can be tested alone.
 import { doorRig, treads, LEAF } from './build.js';
 import { lobbyBlocks, lobbyTreads } from './lobby.js';
+import { openings, shape, gap } from './fronts.js';
 
 export const BODY = { radius: 0.2, eye: 1.6, speed: 1.5, run: 2.6, step: 0.2 };
-const EPS = 1e-6, SWING = 0.55;
+const EPS = 1e-6, SWING = 0.55, EASE = 0.75; // seconds for a room door, and for a cupboard or drawer
 
 const minus = (r, c) => { // rectangle r with c cut out
   const x0 = Math.max(r[0], c[0]), z0 = Math.max(r[1], c[1]), x1 = Math.min(r[2], c[2]), z1 = Math.min(r[3], c[3]);
@@ -18,10 +19,11 @@ export class Walker {
     // Everything that stands on the floor stops the body: walls of any height, railing, open edges.
     let walls = plan.walls.map(w => w.box); for (const d of plan.doors) walls = walls.flatMap(w => minus(w, d.box));
     this.furniture = plan.furniture.filter(f => !f.flat);
-    this.shell = walls;
+    this.shell = walls; this.tall = plan.walls.filter(w => !w.h).map(w => w.box); for (const d of plan.doors) this.tall = this.tall.flatMap(w => minus(w, d.box));
     this.walls = [...walls, plan.railing.box, ...plan.limits, ...(near ? lobbyBlocks(near) : []), ...this.furniture.filter(f => !f.turn).map(f => f.box)];
     this.angled = this.furniture.filter(f => f.turn).map(f => { const q = f.turn * Math.PI / 180, a = [Math.cos(q), -Math.sin(q)], b = [Math.sin(q), Math.cos(q)], w = f.box[2] - f.box[0], h = f.box[3] - f.box[1], c = [(f.box[0] + f.box[2]) / 2, (f.box[1] + f.box[3]) / 2]; return { o: [c[0] - a[0] * w / 2 - b[0] * h / 2, c[1] - a[1] * w / 2 - b[1] * h / 2], a, b, w, h }; });
-    this.doors = plan.doors.map(d => ({ id: d.id, name: d.name, rig: doorRig(d), t: 0, want: 0, held: false }));
+    this.doors = plan.doors.map(d => ({ id: d.id, name: d.name, rig: doorRig(d), t: 0, want: 0, held: false })); for (const d of this.doors) d.parts = t => d.rig.sliding ? [] : this.parts(d, t);
+    this.fronts = openings(plan, this.doors); for (const r of this.fronts) r.p = 0; // p: how far along in time, t: how far out, both 0 to 1
     this.treads = [...treads(plan), ...(near ? lobbyTreads(near) : [])]; this.x = 0; this.z = 0; this.y = 0; this.path = []; this.stuck = 0;
     this.makeGrid();
   }
@@ -37,7 +39,7 @@ export class Walker {
 
   // Push the point out of every solid shape. Returns [x, z, deepest overlap left].
   settle(x, z, r = BODY.radius, doors = this.doors) {
-    const shapes = [...this.angled, ...doors.flatMap(d => this.parts(d))]; let left = 0;
+    const shapes = [...this.angled, ...doors.flatMap(d => this.parts(d)), ...this.fronts.filter(f => f.t > 0.02).map(f => shape(f, f.t))]; let left = 0;
     for (let i = 0; i < 12; i++) {
       left = 0;
       const push = (dx, dz, d) => { left = Math.max(left, r - d); x += dx / d * (r - d + EPS); z += dz / d * (r - d + EPS); };
@@ -78,15 +80,46 @@ export class Walker {
     const v = gx * d.rig.dir[0] + gz * d.rig.dir[1], u = gx * d.rig.n[0] + gz * d.rig.n[1];
     return Math.hypot(gx, gz) < d.rig.L + r + 0.02 && v > 0 && u > -0.1 && Math.atan2(v, u) > d.t * Math.PI / 2; // ahead of the leaf, not behind it
   }
-  clearSpot(d) {
-    const g = this.grid, [hx, hz] = d.rig.hinge, { dir } = d.rig; let best = null, bd = 1.6;
+  clearSpot(fine) { // the nearest place that is fine, with nothing in between
+    const g = this.grid; let best = null, bd = 1.6;
     const open = (x, z) => this.walls.every(b => Math.hypot(x - Math.min(b[2], Math.max(b[0], x)), z - Math.min(b[3], Math.max(b[1], z))) > BODY.radius - 0.012);
     for (let c = 0; c < g.free.length; c++) { if (!g.free[c]) continue; const [x, z] = g.mid(c), q = Math.hypot(x - this.x, z - this.z);
-      if (q >= bd || (x - hx) * dir[0] + (z - hz) * dir[1] < 0.15 || Math.hypot(x - hx, z - hz) < d.rig.L + BODY.radius + 0.03) continue;
+      if (q >= bd || !fine(x, z)) continue;
       let ok = true; for (let t = 0.05; t < q && ok; t += 0.05) ok = open(this.x + (x - this.x) * t / q, this.z + (z - this.z) * t / q); if (ok) { bd = q; best = { x, z, time: 0 }; } }
     return best;
   }
   toggle(id) { const d = this.doors.find(q => q.id === id); d.want = d.want ? 0 : 1; d.held = !d.want; }
+
+  // Drawers, cupboards, wardrobes and the fridge. What cannot stand open together with it closes first.
+  toggleFront(id) {
+    const r = this.fronts.find(q => q.id === id); if (!r || r.fixed) return null; r.want = r.want ? 0 : 1; r.push = 0;
+    if (r.want) for (const o of r.clash) { const f = this.fronts.find(q => q.id === o); if (f) f.want = 0; else { const d = this.doors.find(q => q.id === o); d.want = 0; d.held = true; } }
+    return r;
+  }
+  shutFronts() { for (const r of this.fronts) r.want = 0; }
+  inReach(r, x = this.x, z = this.z, room = BODY.radius + 0.01) { for (let t = r.t; ; t = Math.min(1, t + 0.08)) { if (gap(shape(r, t), x, z)[0] < room) return true; if (t >= 1) return false; } }
+  moveFronts(dt) {
+    let busy = false;
+    for (const r of this.fronts) {
+      if (r.p === r.want) continue; busy = true;
+      if (r.want) {
+        if (r.clash.some(o => (this.fronts.find(q => q.id === o) ?? this.doors.find(q => q.id === o)).t > 0)) continue;
+        if (this.inReach(r) && (this.aside || (this.aside = this.clearSpot((x, z) => !this.inReach(r, x, z, BODY.radius + 0.04))))) continue; // you stand where it wants to go: a step back first
+      }
+      let todo = dt / EASE; while (todo > 0 && r.p !== r.want) {
+        const was = [r.p, r.t], s = Math.min(todo, 0.02); todo -= s; r.p = r.want ? Math.min(1, r.p + s) : Math.max(0, r.p - s); r.t = r.p * r.p * (3 - 2 * r.p);
+        const [x, z, left] = this.settle(this.x, this.z); if (left > 1e-4 || Math.hypot(x - this.x, z - this.z) > 0.1 || Math.abs(this.ground(x, z) - this.y) > BODY.step) { [r.p, r.t] = was; break; }
+        this.x = x; this.z = z;
+      }
+    }
+    return busy;
+  }
+  // Walking on against an open front pushes it shut, unless you stand on its inner side.
+  lean(dt, wish, got) {
+    for (const r of this.fronts) { if (!r.want || r.t < 0.05) continue; const s = shape(r, r.t), [d] = gap(s, this.x, this.z); if (d > BODY.radius + 0.03 || got > wish * 0.5) { r.push = 0; continue; }
+      if (r.hinge) { const c = [this.x - s.o[0], this.z - s.o[1]]; if (c[0] * s.b[0] + c[1] * s.b[1] > s.h && c[0] * s.a[0] + c[1] * s.a[1] < s.w) continue; }
+      r.push = (r.push ?? 0) + dt; if (r.push > 0.18) r.want = 0; }
+  }
 
   // One frame. dir is the wish in plan directions, length 0 to 1.
   tick(dt, dir = [0, 0], run = false) {
@@ -95,7 +128,8 @@ export class Walker {
       const near = this.near(d); if (!near) d.held = false;
       if (near && !d.held) d.want = 1;
       if (d.t === d.want) continue;
-      if (d.want && this.inArc(d) && (this.aside || (this.aside = this.clearSpot(d)))) { busy = true; d.t = Math.max(0, d.t - dt / SWING); continue; }
+      if (d.want && d.fronts) { const out = this.fronts.filter(r => d.fronts.includes(r.id) && r.t > 0); for (const r of out) r.want = 0; if (out.length) { busy = true; continue; } }
+      if (d.want && this.inArc(d) && (this.aside || (this.aside = this.clearSpot((x, z) => { const [hx, hz] = d.rig.hinge, { dir } = d.rig; return (x - hx) * dir[0] + (z - hz) * dir[1] >= 0.15 && Math.hypot(x - hx, z - hz) >= d.rig.L + BODY.radius + 0.03; })))) { busy = true; d.t = Math.max(0, d.t - dt / SWING); continue; }
       busy = true;
       let todo = dt / SWING; // small turns, so a leaf can only ever nudge you, never sweep through you
       while (todo > 0 && d.t !== d.want) {
@@ -106,6 +140,7 @@ export class Walker {
         this.x = x; this.z = z;
       }
     }
+    busy = this.moveFronts(dt) || busy;
     // Standing in the arc of a door that wants to open: step to the nearest clear spot, then it opens.
     if (this.aside) {
       const s = this.aside, gx = s.x - this.x, gz = s.z - this.z, g = Math.hypot(gx, gz), v = Math.min(g, 1.8 * dt), px = this.x, pz = this.z; s.time += dt;
@@ -113,15 +148,16 @@ export class Walker {
       if (g <= 0.02 || s.time > 1.5 || Math.hypot(this.x - px, this.z - pz) < v * 0.1) this.aside = null; return true;
     }
     const len = Math.hypot(...dir);
-    if (len > 0.01) { this.path = []; const v = (run ? BODY.run : BODY.speed) * dt / Math.max(1, len); this.move(dir[0] * v, dir[1] * v); return true; }
+    if (len > 0.01) { this.path = []; const v = (run ? BODY.run : BODY.speed) * dt / Math.max(1, len), px = this.x, pz = this.z; this.move(dir[0] * v, dir[1] * v); this.lean(dt, v * len, Math.hypot(this.x - px, this.z - pz)); return true; }
     if (this.path.length) {
-      let budget = BODY.speed * dt; const sx = this.x, sz = this.z;
+      let budget = BODY.speed * dt; const sx = this.x, sz = this.z, all = budget;
       while (budget > 1e-4 && this.path.length) {
         const [tx, tz] = this.path[0], gx = tx - this.x, gz = tz - this.z, g = Math.hypot(gx, gz), go = Math.min(g, budget);
         if (g < 0.02) { this.path.shift(); continue; }
         const px = this.x, pz = this.z; this.move(gx / g * go, gz / g * go); budget -= go;
         if (Math.hypot(this.x - px, this.z - pz) < go * 0.2) break;
       }
+      this.lean(dt, all, Math.hypot(this.x - sx, this.z - sz));
       this.stuck = Math.hypot(this.x - sx, this.z - sz) < BODY.speed * dt * 0.1 ? this.stuck + dt : 0;
       if (this.stuck > 0.6) { const end = this.goal; this.stuck = 0; this.tries++; if (this.tries > 4 || !this.walkTo(...end, true)) this.path = []; }
       return true;
@@ -168,6 +204,8 @@ export class Walker {
     const out = []; let i = 0; while (i < raw.length - 1) { let j = raw.length - 1; while (j > i + 1 && !straight(raw[i], raw[j])) j = j - i > 12 ? j - 6 : j - 1; out.push(raw[j]); i = j; }
     this.path = out.length ? out : [raw[0]]; this.goal = [ex, ez]; this.stuck = 0; if (!again) this.tries = 0;
     for (const d of this.doors) d.held = false;
+    // Whatever stands open across the way closes while you come
+    const way = [[this.x, this.z], ...this.path]; for (const r of this.fronts) { if (!r.want && !r.t) continue; const s = shape(r, 1); let hit = false; for (let i = 1; i < way.length && !hit; i++) { const [a, b] = [way[i - 1], way[i]], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.05); for (let k = 0; k <= n && !hit; k++) hit = gap(s, a[0] + (b[0] - a[0]) * k / Math.max(1, n), a[1] + (b[1] - a[1]) * k / Math.max(1, n))[0] < BODY.radius + 0.04; } if (hit) r.want = 0; }
     return true;
   }
 
@@ -188,5 +226,5 @@ export class Walker {
     if (!best) return { x: cx, z: cz, look: [cx, z0] };
     const t = lights[0]; return { x: best.x, z: best.z, look: t ? [(t[0] + cx) / 2, (t[1] + cz) / 2] : [cx, cz] };
   }
-  jump(id) { const s = this.spot(id); this.path = []; this.aside = null; this.x = s.x; this.z = s.z; this.y = this.ground(s.x, s.z); [this.x, this.z] = this.settle(s.x, s.z); return Math.atan2(-(s.look[0] - this.x), -(s.look[1] - this.z)); }
+  jump(id) { const s = this.spot(id); this.path = []; this.aside = null; this.x = s.x; this.z = s.z; this.y = this.ground(s.x, s.z); for (const r of this.fronts) if (r.t && gap(shape(r, r.t), s.x, s.z)[0] < BODY.radius + 0.05) r.p = r.t = r.want = 0; [this.x, this.z] = this.settle(s.x, s.z); return Math.atan2(-(s.look[0] - this.x), -(s.look[1] - this.z)); }
 }

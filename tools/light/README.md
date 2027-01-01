@@ -14,3 +14,16 @@ python3 tools/light/pack.py work .
 
 It does not make the light inside the flat (`light-*.png`, apart from the private foyer). Those pictures fit the present walls and
 furniture, so moving either in the flat needs that light made again too.
+
+## Drawers, cupboards, wardrobes and the fridge
+
+Their light is in `open-*.png`: each door and drawer front shut and open, and everything behind it. Make it again after changing
+`fronts.js`, `open.js`, `goods.js`, or furniture of those kinds in `plan.js` (about 8 minutes on 2 cores).
+`before` is a copy of the project whose light still fits it, for example `git worktree add --detach before <last good commit>`.
+
+```
+node tools/light/openings.mjs work before                                   # prints the picture size and the number of rounds
+python3 tools/light/openings.py work before - known.raw                     # the finished light of the home, for the rays to read
+for r in 0 1 2 ...; do KNOWN=known.raw work/bake work/r$r 324 <size>; done  # one run for each round
+python3 tools/light/openings.py work before .
+```

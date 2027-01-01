@@ -129,7 +129,7 @@ const BUMP = `{
 }`;
 
 // How bright the lobby's lamps are, seen directly. The light maps are made with the same numbers (tools/light).
-export const LAMPS = { led: [5, 3.9, 2.75], spot: [26, 20.5, 14.5] };
+export const LAMPS = { led: [5, 3.9, 2.75], spot: [26, 20.5, 14.5], cold: [5.2, 5.6, 6] };
 
 export function makeMaterials(renderer, plan, walls, small, signs = null) {
   const tex = drawTextures(renderer, small), shade = shadeMap(plan, walls), C = c => new THREE.Color(c);
@@ -171,6 +171,11 @@ export function makeMaterials(renderer, plan, walls, small, signs = null) {
   all.leaf = {}; plan.doors.forEach((d, i) => { all.leaf[d.id] = {}; }); // doors get their own copy, because each stands at its own angle
   const twin = { walnut: () => make('wood', '#8b6b54', '#634939', '#3f2d22', { size: [2.4, .6], bump: .00016, vary: .12, rough: .46, roughTone: .08, roughSecond: .15, second: .55 }), steel: () => make('wood', '#c6c7c7', '#bcbdbd', '#b5b6b6', { size: [1.1, .016], bump: .000004, metal: 1, rough: .28, roughTone: .16, second: .3, env: 1.15 }), black: () => make('stone', '#1c1c1c', '#242424', '#1c1c1c', { size: [.12, .12], bump: .00006, rough: .62, second: 0, env: .7 }) };
   for (const d of plan.doors) for (const k in twin) all.leaf[d.id][k] = lit(twin[k](), 'leaf');
+  // What opens: every door and drawer front gets its own copy, because each stands at its own angle; cases and things inside share theirs.
+  twin.cabinet = () => make('stone', '#ece6da', '#e9e2d5', '#e9e2d5', { size: [.5, .5], bump: .00003, vary: .015, rough: .36, second: 0 }); all.front = k => lit(twin[k](), 'leaf', 'open');
+  const cloth = make('weave', '#ffffff', '#ece9e4', '#c9c5bd', { size: [.1, .1], bump: .0002, vary: .05, rough: .92, second: .5, env: .5 }); cloth.vertexColors = true;
+  const inside = { walnut: twin.walnut(), cabinet: twin.cabinet(), steel: twin.steel(), black: twin.black(), ceramic: plain('#f3f0e9', .2), goods: plain('#ffffff', .42, 0, { vertexColors: true }), cloth }; for (const k in inside) lit(inside[k], '', 'open');
+  all.open = { ...inside, glass: plain('#dcebea', .05, 0, { transparent: true, opacity: .22, depthWrite: false }), cold: new THREE.MeshBasicMaterial({ color: new THREE.Color(...LAMPS.cold) }) };
   // The lobby: the same stone, wood and paint, lit from its own map. Brass and the lamps are found only here.
   const A = plan.lobby, wood = ['wood', '#8b6b54', '#634939', '#3f2d22', { size: [2.4, .6], bump: .00016, vary: .12, rough: .46, roughTone: .08, roughSecond: .15, second: .55 }], lamp = (r, g, b) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b) });
   const slabs = (id, from, along, across, more) => make('marble', ...STONE, { ...stone, lay: 1, from, tile: [along, across, .003, .001], gapColour: '#8f8270', vary: .075, ...more });
