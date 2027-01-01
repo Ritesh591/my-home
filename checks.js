@@ -81,7 +81,7 @@ export function runChecks(plan) {
   });
   const walk = slice(1.0), low = slice(0.2), wide = new Uint8Array(walk.length), R = Math.round(0.25 / step);
   for (let q = 0; q < walk.length; q++) if (low[q]) walk[q] = 1;
-  blocks.forEach(b => stamp(walk, b)); stamp(walk, plan.railing.box); plan.furniture.filter(f => !f.flat).forEach(f => stamp(walk, f.box));
+  blocks.forEach(b => stamp(walk, b)); stamp(walk, plan.railing.box); plan.furniture.filter(f => !f.flat).forEach(f => stamp(walk, f.box)); plan.mandir.boxes.forEach(b => stamp(walk, b));
   for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) if (walk[i * nz + k]) for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) if (a * a + b * b < R * R && i + a >= 0 && k + b >= 0 && i + a < nx && k + b < nz) wide[(i + a) * nz + k + b] = 1;
   const from = flood(wide, ...mid(plan.rooms.find(r => r.id === 'foyer')));
   const cutOff = plan.rooms.filter(r => { for (let x = r.box[0] + .03; x < r.box[2]; x += .05) for (let z = r.box[1] + .03; z < r.box[3]; z += .05) if (from[cell([x, z])] && !plan.rooms.some(q => q !== r && x > q.box[0] && x < q.box[2] && z > q.box[1] && z < q.box[3])) return false; return true; }).map(r => r.name);

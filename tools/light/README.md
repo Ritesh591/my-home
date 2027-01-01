@@ -12,5 +12,10 @@ work/bake work 256 1152        # rays per dot, then the size printed by export.m
 python3 tools/light/pack.py work .
 ```
 
-It does not make the light inside the flat (`light-*.png`, apart from the private foyer). Those pictures fit the present walls and
+It does not make the light inside the flat (`light-*.png`, apart from the private foyer and the TV wall). Those pictures fit the present walls and
 furniture, so moving either in the flat needs that light made again too.
+
+## The TV wall unit with the mandir
+
+Its light is in `mandir-*.png`. After changing `mandir` in `plan.js` or `mandir.js`, follow the steps at the top of `around.py`
+(about 6 minutes on 2 cores). `carry.mjs` keeps the light of the rest of the home when a piece of furniture is taken out of `plan.js`.

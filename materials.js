@@ -129,7 +129,7 @@ const BUMP = `{
 }`;
 
 // How bright the lobby's lamps are, seen directly. The light maps are made with the same numbers (tools/light).
-export const LAMPS = { led: [5, 3.9, 2.75], spot: [26, 20.5, 14.5] };
+export const LAMPS = { led: [5, 3.9, 2.75], spot: [26, 20.5, 14.5], glow: [9, 6.1, 3.5], pin: [15, 11, 7], flame: [9, 5.2, 1.7], under: [4, 2.8, 1.65] };
 
 export function makeMaterials(renderer, plan, walls, small, signs = null) {
   const tex = drawTextures(renderer, small), shade = shadeMap(plan, walls), C = c => new THREE.Color(c);
@@ -188,6 +188,9 @@ export function makeMaterials(renderer, plan, walls, small, signs = null) {
   };
   for (const [k, m] of Object.entries(indoor)) lit(m, k.startsWith('lobby ') ? 'floor' : '', true);
   all.lobby = { ...indoor, glass: all.glass, led: lamp(...LAMPS.led), spot: lamp(...LAMPS.spot) };
+  const puja = { walnut: make(...wood), flute: make(...wood), ivory: make('stone', '#f0e8da', '#ece3d4', '#e8decd', { size: [.33, .33], bump: .00015, vary: .02, rough: .85, second: .2, side: THREE.DoubleSide }), screen: plain('#0b0c0d', .1), ceramic: plain('#f3f0e9', .13), olive: make('weave', '#807e58', '#64623e', '#4b492d', { size: [.32, .32], bump: .001, vary: .08, rough: .95, second: .6, env: .5 }), tread: make('marble', ...STONE, { ...stone, rough: .2 }), brass: make('wood', '#d3aa62', '#c2964f', '#b08845', { size: [1.1, .016], bump: .000004, metal: 1, rough: .24, roughTone: .12, second: .3, env: 1.2 }), black: make('stone', '#1c1b1a', '#252322', '#1c1b1a', { size: [.12, .12], bump: .00006, rough: .5, second: 0, env: .8 }),
+    marigold: make('weave', '#e8860f', '#d9640a', '#a83f06', { size: [.05, .05], bump: .002, vary: .25, rough: .95, second: .8, env: .3 }), leaf: make('weave', '#4f6b2c', '#3f5a24', '#33491c', { size: [.2, .2], bump: .0003, vary: .2, rough: .6, second: .4, env: .5 }), coconut: make('weave', '#7a573a', '#5f4029', '#3f2a1a', { size: [.06, .06], bump: .002, vary: .1, rough: .95, second: .7, env: .3 }) };
+  for (const m of Object.values(puja)) lit(m, '', 'mandir'); all.mandir = { ...puja, led: lamp(...LAMPS.glow), spot: lamp(...LAMPS.pin), flame: lamp(...LAMPS.flame), under: lamp(...LAMPS.under) };
   for (const [k, m] of Object.entries(all)) if (m.isMaterial && k !== 'glass') lit(m, /^stone |^threshold$|^bath$/.test(k) ? 'floor' : '');
   return all;
 }

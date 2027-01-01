@@ -57,15 +57,15 @@ export function fineness(plan, h, group, mat) {
 THREE.ShaderChunk.colorspace_fragment += '\n#ifndef TONE_MAPPING\ngl_FragColor.rgb=max(gl_FragColor.rgb,vec3(0.))/(1.+4.*max(0.,max(gl_FragColor.r,max(gl_FragColor.g,gl_FragColor.b))));\n#endif';
 const EXPAND = 'vec3 expand(vec3 c){return c/max(1.-4.*max(c.r,max(c.g,c.b)),.006);}\n';
 // Shared by every material: on = baked light (walking) or plain light (seen from above); mirror = what the floor reflects.
-export const glow = { on: { value: 0 }, map: { value: null }, lobby: { value: null }, mirror: { value: null }, deep: { value: null }, mirrorAt: { value: new THREE.Matrix4() }, mirrorOn: { value: 0 }, eye: { value: new THREE.Vector4() }, room: { value: new THREE.Vector4() } };
+export const glow = { on: { value: 0 }, map: { value: null }, lobby: { value: null }, mandir: { value: null }, mirror: { value: null }, deep: { value: null }, mirrorAt: { value: new THREE.Matrix4() }, mirrorOn: { value: 0 }, eye: { value: new THREE.Vector4() }, room: { value: new THREE.Vector4() } };
 
 // Let a standard material take its bounced light and skylight from the map. kind: '' still thing, 'floor', 'leaf' (a door: two maps, shut and open).
-// indoor: part of the lobby, which has its own map and never sees the sun.
+// indoor: part of the lobby (true) or 'mandir', which have their own maps and never see the sun.
 export function lit(m, kind = '', indoor = false) {
   const before = m.onBeforeCompile, key = m.customProgramCacheKey?.() ?? '', pose = { value: 0 };
   m.defines = { ...m.defines, ['LIT' + (kind || 'still').toUpperCase()]: 1, ...(indoor ? { INDOOR: 1 } : {}) };
   m.onBeforeCompile = (s, r) => {
-    before.call(m, s, r); Object.assign(s.uniforms, { uOn: glow.on, tL: indoor ? glow.lobby : glow.map, tM: glow.mirror, tD: glow.deep, uMM: glow.mirrorAt, uMO: glow.mirrorOn, uEye: glow.eye, uRoom: glow.room, uPose: pose });
+    before.call(m, s, r); Object.assign(s.uniforms, { uOn: glow.on, tL: indoor ? glow[indoor === true ? 'lobby' : indoor] : glow.map, tM: glow.mirror, tD: glow.deep, uMM: glow.mirrorAt, uMO: glow.mirrorOn, uEye: glow.eye, uRoom: glow.room, uPose: pose });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 uv1,uv2;centroid varying vec2 vL1,vL2;varying vec4 vMir;varying vec3 vWp;uniform mat4 uMM;').replace('#include <project_vertex>', '#include <project_vertex>\nvL1=uv1;vL2=uv2;vWp=(modelMatrix*vec4(transformed,1.)).xyz;vMir=uMM*vec4(vWp,1.);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tL,tM,tD;uniform float uMO,uPose;uniform vec4 uEye,uRoom;centroid varying vec2 vL1,vL2;varying vec4 vMir;varying vec3 vWp;\nuniform float uOn;\n' + EXPAND + MIRROR)
       .replace('#include <lights_fragment_maps>', `
@@ -104,24 +104,24 @@ const pass = (R, mat, target) => { quad.material = mat; R.setRenderTarget(target
 const shader = (uniforms, fragmentShader, o = {}) => new THREE.ShaderMaterial({ uniforms, vertexShader: FLAT, fragmentShader: 'precision highp float;varying vec2 u;' + fragmentShader, depthTest: false, depthWrite: false, ...o });
 
 // Fetch the light maps and unpack them on the graphics card. The first picture holds brightness in 16 bits, as steps of a stop; the second holds colour.
-export async function loadLight(R, parts, lobby, progress = () => {}) {
-  const [table, near] = await Promise.all(['./light-places.json', './lobby-places.json'].map(async f => (await fetch(f)).json())), S = table.size, places = table.places, bytes = table.bytes + near.bytes;
+export async function loadLight(R, parts, lobby, mandir, progress = () => {}) {
+  const [table, near, puja] = await Promise.all(['./light-places.json', './lobby-places.json', './mandir-places.json'].map(async f => (await fetch(f)).json())), S = table.size, places = table.places, bytes = table.bytes + near.bytes + puja.bytes;
   let got = 0; const fetched = async f => { // read piece by piece, so the page can show how far it is
     const r = await fetch(f); if (!r.ok) throw new Error(f + ' is missing'); if (!r.body?.getReader) return URL.createObjectURL(await r.blob());
     const d = r.body.getReader(), all = []; for (;;) { const { done, value } = await d.read(); if (done) break; all.push(value); got += value.length; progress(Math.min(1, got / bytes)); } return URL.createObjectURL(new Blob(all, { type: 'image/png' })); };
   const take = async f => { const u = await fetched(f), t = await new THREE.TextureLoader().loadAsync(u); URL.revokeObjectURL(u); t.colorSpace = THREE.NoColorSpace; t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.flipY = true; return t; };
-  const [a, b, a2, b2] = await Promise.all(['./light-level.png', './light-colour.png', './lobby-level.png', './lobby-colour.png'].map(take));
+  const [a, b, a2, b2, a3, b3] = await Promise.all(['./light-level.png', './light-colour.png', './lobby-level.png', './lobby-colour.png', './mandir-level.png', './mandir-colour.png'].map(take));
   // Same home as the one that was baked? Every piece must have the size it had then.
   const list = [], add = (m, g, mat) => { const c = cut(m.geometry, g === 'shell'); list.push([m, g, mat, c]); return c.charts.length; };
   let n = 0; const first = []; for (const [m, g] of baked(parts)) { first.push(n); n += add(m, g, m.userData.mat); }
   const doors = leafMeshes(parts), dc = doors.map(([m]) => cut(m.geometry, false)), one = dc.reduce((s, c) => s + c.charts.length, 0);
   if ((n + one * 2) * 4 !== places.length) throw new Error('The home has changed since its light was baked');
-  const near1 = lobby.reduce((s, [, c]) => s + c.charts.length, 0); if (near1 * 4 !== near.places.length) throw new Error('The lobby has changed since its light was baked');
+  for (const [list, t] of [[lobby, near], [mandir, puja]]) if (list.reduce((s, [, c]) => s + c.charts.length, 0) * 4 !== t.places.length) throw new Error('The lobby or mandir has changed since its light was baked');
   const unpack = (a, b, S, table) => { const rt = new THREE.WebGLRenderTarget(S, S, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   const q = shader({ a: { value: a }, b: { value: b } }, `uniform sampler2D a,b;void main(){vec3 l=floor(texture2D(a,u).rgb*255.+.5),c=texture2D(b,u).rgb;float y=exp2((l.r*256.+l.g)/${table.steps.toFixed(1)}-${table.low.toFixed(1)});vec3 k=c*c;k/=max(dot(k,vec3(.2126,.7152,.0722)),1e-4);gl_FragColor=vec4(k*y,1.);}`, { toneMapped: false });
   pass(R, q, rt); R.setRenderTarget(null); a.dispose(); b.dispose(); q.dispose(); return rt.texture; };
-  glow.map.value = unpack(a, b, S, table); glow.lobby.value = unpack(a2, b2, near.size, near);
-  { let f = 0; for (const [m, c] of lobby) { c.geo.setAttribute('uv1', new THREE.BufferAttribute(coords(c, near.places, near.size, f), 2)); f += c.charts.length; m.geometry.dispose(); m.geometry = c.geo; } }
+  glow.map.value = unpack(a, b, S, table); glow.lobby.value = unpack(a2, b2, near.size, near); glow.mandir.value = unpack(a3, b3, puja.size, puja);
+  for (const [list, t] of [[lobby, near], [mandir, puja]]) { let f = 0; for (const [m, c] of list) { c.geo.setAttribute('uv1', new THREE.BufferAttribute(coords(c, t.places, t.size, f), 2)); f += c.charts.length; m.geometry.dispose(); m.geometry = c.geo; } }
   const uvOf = (c, f) => new THREE.BufferAttribute(coords(c, places, S, f), 2);
   list.forEach(([m, , , c], i) => { c.geo.setAttribute('uv1', uvOf(c, first[i])); m.geometry.dispose(); m.geometry = c.geo; });
   let k = n; doors.forEach(([m], i) => { const c = dc[i]; c.geo.setAttribute('uv1', uvOf(c, k)); c.geo.setAttribute('uv2', uvOf(c, k + one)); k += c.charts.length; m.geometry.dispose(); m.geometry = c.geo; });

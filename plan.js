@@ -98,6 +98,14 @@ export default {
   // Open edges where the home ends: nothing to see, but nobody walks past them.
   limits: [],
 
+  // Home temple and TV console, one piece on the drawing room's north wall. You face north before it.
+  // at is the middle along the wall; height is to the top of the arch, shelf is where the idols stand; boxes are what stops a walker.
+  mandir: {
+    wall: 5.578, at: 8.5, width: 0.76, depth: 0.4, height: 2.14, shelf: 0.81,
+    console: { at: 9.59, width: 1.42, depth: 0.38, low: 0.2, high: 0.48, tv: { width: 1.24, height: 0.715, low: 0.8 } },
+    boxes: [[8.114, 5.17, 8.886, 5.578], [8.88, 5.198, 10.3, 5.578]],
+  },
+
   // The common area of B block, measured from the block plan (flats 202 to 1402 are this flat, turned half round).
   // Lobby 27'8" x 9'4", lifts 8'0" x 8'7" and 8'7" x 7'6", stair 13'8" wide. Heights, windows and finishes are not on that plan.
   lobby: {
@@ -213,7 +221,6 @@ export default {
     { id: 'corner', type: 'sidetable', box: [10.256, 1.32, 10.756, 1.82], face: '+z', lamp: true },
     { id: 'coffee', type: 'coffeetable', box: [8.646, 2.45, 9.446, 3.25], face: '+z' },
     { id: 'rug', type: 'rug', box: [7.896, 1.75, 10.296, 4.15], face: '+z', flat: true },
-    { id: 'tv', type: 'tvunit', box: [8.146, 5.2, 9.906, 5.578], face: '-z' },
     { id: 'dining', type: 'table', box: [6.576, 3.2, 7.276, 4.78], face: '+z' },
     { id: 'chair1', type: 'chair', box: [7.146, 3.3, 7.596, 3.72], face: '-x' },
     { id: 'chair2', type: 'chair', box: [7.146, 3.79, 7.596, 4.21], face: '-x' },

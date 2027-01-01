@@ -145,6 +145,7 @@ import { plantUp } from './furnish.js';
 import { runChecks } from './checks.js';
 import { Walker, BODY } from './walk.js';
 import { buildLobby, lobbyPlants, lobbyLit, signPicture } from './lobby.js';
+import { buildMandir, mandirLit } from './mandir.js';
 import { glow, loadLight, Lens, Rooms, setLens, unbend } from './light.js';
 import { makeMaterials, reflections, leafMaterial, outdoors, SUNLIGHT } from './materials.js';
 
@@ -179,6 +180,7 @@ function drawPlan() {
     names.push(r);
   }
   for (const f of plan.furniture) { const [a, b, c, d] = f.box; if (!f.flat) box(f.box, { fill: '#4a3d31', stroke: '#8a7867', 'stroke-width': .02, rx: /coffee|side/.test(f.type) ? (c - a) / 2 : .04, 'pointer-events': 'none', transform: f.turn ? `rotate(${-f.turn} ${(a + c) / 2} ${(b + d) / 2})` : '' }, svg); }
+  plan.mandir.boxes.forEach((b, i) => box(b, i ? { fill: '#4a3d31', stroke: '#8a7867', 'stroke-width': .02, rx: .04, 'pointer-events': 'none' } : { fill: '#a8743c', stroke: '#e6c795', 'stroke-width': .04, 'pointer-events': 'none' }, svg));
   drawStairs(); for (const w of plan.lobby.walls) box(w.box, { fill: '#b8ab9b' }, svg); box(plan.lobby.stair.middle, { fill: '#b8ab9b' }, svg); for (const d of plan.lobby.doors) box([d.at[0] - .05, d.at[1] - d.width / 2, d.at[0] + .05, d.at[1] + d.width / 2], { fill: '#8a6a50' }, svg);
   for (const w of plan.walls) box(w.box, { fill: w.h ? '#93867a' : '#f3ede3' }, svg);
   for (const d of plan.doors) box(d.box, { fill: '#33291f' }, svg);
@@ -236,7 +238,7 @@ try {
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, 1, 200), ctl = new OrbitControls(cam, R.domElement);
   R.toneMapping = THREE.NeutralToneMapping; R.toneMappingExposure = 1;
   const signs = await signPicture(), M = makeMaterials(R, plan, me.shell, small, signs), { home, parts } = buildHome(plan, M); scene.add(home); scene.environment = reflections(R);
-  const lid = on => { parts.ceiling.forEach(m => { m.visible = on; }); lobby.groups.upper.visible = on; }, lobby = buildLobby(plan, M.lobby), lobbyMaps = lobbyLit(lobby); scene.add(lobby.root, lobbyPlants(plan, leafMaterial(.09))); lid(false);
+  const lid = on => { parts.ceiling.forEach(m => { m.visible = on; }); lobby.groups.upper.visible = on; }, lobby = buildLobby(plan, M.lobby), lobbyMaps = lobbyLit(lobby), mandir = buildMandir(plan, M.mandir), mandirMaps = mandirLit(mandir); scene.add(mandir.root); scene.add(lobby.root, lobbyPlants(plan, leafMaterial(.09))); lid(false);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ color: 0x2a1c0e, opacity: .3 }));
   ground.rotation.x = -Math.PI / 2; ground.position.y = -plan.heights.slab - .01; ground.receiveShadow = true; scene.add(ground);
   scene.add(new THREE.HemisphereLight(0xffffff, 0xfff6f1, 2.5));
@@ -397,7 +399,7 @@ try {
   { const a = document.createElement('a'); a.href = '#sizes-and-checks'; a.textContent = 'Sizes and checks'; $('rooms').append(a); }
 
   /* Look, walk and open doors */
-  const rayc = new THREE.Raycaster(), solidThings = [...parts.walls, ...parts.floor, ...parts.ceiling, ...parts.doors.flatMap(d => d.meshes), ...parts.things, ...lobby.meshes];
+  const rayc = new THREE.Raycaster(), solidThings = [...parts.walls, ...parts.floor, ...parts.ceiling, ...parts.doors.flatMap(d => d.meshes), ...parts.things, ...lobby.meshes, ...mandir.meshes];
   function pointAt(px, py) {
     const q = dom.getBoundingClientRect(); eye.updateMatrixWorld();
     rayc.setFromCamera(new THREE.Vector2(...unbend((px - q.left) / q.width * 2 - 1, 1 - (py - q.top) / q.height * 2)), eye);
@@ -448,7 +450,7 @@ try {
   const size = () => { const w = $('view').clientWidth, h = $('view').clientHeight; if (!w || !h) return; full = Math.min(devicePixelRatio, small ? 1.6 : 2, Math.sqrt((small ? 1.7e6 : 4.2e6) / (w * h))); if (!last) R.setPixelRatio(full); R.setSize(w, h); cam.aspect = w / h; lensNow(); if (innerWidth > 859) cam.setViewOffset(w, h, 120, 0, w, h); else cam.clearViewOffset(); cam.updateProjectionMatrix(); };
   host.prepend(dom); dom.setAttribute('role', 'application'); size();
   await say('Bringing in the daylight…', 40);
-  try { await loadLight(R, parts, lobbyMaps, k => say(`Bringing in the daylight… ${Math.round(k * 100)}%`, 40 + k * 58)); ready = true; } catch (e) { console.warn('Baked light not used:', e.message); }
+  try { await loadLight(R, parts, lobbyMaps, mandirMaps, k => say(`Bringing in the daylight… ${Math.round(k * 100)}%`, 40 + k * 58)); ready = true; } catch (e) { console.warn('Baked light not used:', e.message); }
   started = true; setMode('walk'); $('load').hidden = true; $('start').hidden = false;
   const ro = new ResizeObserver(() => { size(); if (!inside() && !picked) snap(); draw(); }); ro.observe(host);
   window.flat = { shot(a) { film.a = film.b = a; ask(); }, set zoom(v) { setZoom(v, false); seen = zoom; ask(); }, setZoom, get lensAngle() { return [half0 * 114.6, Math.atan(tall) * 114.6]; }, get zoom() { return zoom; }, enter, fullScreen, map, startTour, get film() { return !!film; }, get tour() { return tour; }, get clean() { return clean; }, lens, glow, setMode, R, scene, me, eye, parts, lobby, jump, get yaw() { return yaw; }, get pitch() { return pitch; }, get free() { return free; }, set yaw(v) { yaw = v; ask(); }, set pitch(v) { pitch = v; ask(); } };

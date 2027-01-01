@@ -19,7 +19,7 @@ export class Walker {
     let walls = plan.walls.map(w => w.box); for (const d of plan.doors) walls = walls.flatMap(w => minus(w, d.box));
     this.furniture = plan.furniture.filter(f => !f.flat);
     this.shell = walls;
-    this.walls = [...walls, plan.railing.box, ...plan.limits, ...(near ? lobbyBlocks(near) : []), ...this.furniture.filter(f => !f.turn).map(f => f.box)];
+    this.walls = [...walls, plan.railing.box, ...plan.limits, ...(plan.mandir?.boxes ?? []), ...(near ? lobbyBlocks(near) : []), ...this.furniture.filter(f => !f.turn).map(f => f.box)];
     this.angled = this.furniture.filter(f => f.turn).map(f => { const q = f.turn * Math.PI / 180, a = [Math.cos(q), -Math.sin(q)], b = [Math.sin(q), Math.cos(q)], w = f.box[2] - f.box[0], h = f.box[3] - f.box[1], c = [(f.box[0] + f.box[2]) / 2, (f.box[1] + f.box[3]) / 2]; return { o: [c[0] - a[0] * w / 2 - b[0] * h / 2, c[1] - a[1] * w / 2 - b[1] * h / 2], a, b, w, h }; });
     this.doors = plan.doors.map(d => ({ id: d.id, name: d.name, rig: doorRig(d), t: 0, want: 0, held: false }));
     this.treads = [...treads(plan), ...(near ? lobbyTreads(near) : [])]; this.x = 0; this.z = 0; this.y = 0; this.path = []; this.stuck = 0;
